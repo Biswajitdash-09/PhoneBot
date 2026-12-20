@@ -313,7 +313,9 @@ export async function submitInput(
   const result = applyInput(doc.core, rawInput, config.maxChars);
 
   if (result.type === "screen") {
-    const nextTitle = doc.title ?? (result.userText ? titleFromInput(result.userText) : null);
+    const nextTitle =
+      doc.title ??
+      (result.userText && !/^\d+$/.test(result.userText) ? titleFromInput(result.userText) : null);
     const ended = result.core.phase === "ENDED";
     const exited = ended && normalizeInput(rawInput) === "0";
     const patch: Partial<SessionDoc> = {

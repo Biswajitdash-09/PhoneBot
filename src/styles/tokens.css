@@ -160,6 +160,12 @@
 
   /* QA gallery preview frames */
   --qa-frame-390: 390px;
+  --qa-grid-min: 260px;
+  --qa-swatch-min: 180px;
+  --qa-dialog-min: 300px;
+  --blur-topbar: 14px;
+  --blur-dialog: 3px;
+  --blur-sheet: 4px;
   --qa-frame-820: 820px;
   --qa-frame-1440: 1440px;
   --qa-frame-height: 900px;

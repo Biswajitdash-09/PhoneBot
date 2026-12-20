@@ -4,7 +4,7 @@ type IconSize = "xs" | "sm" | "md" | "lg" | "xl";
 
 export type IconProps = Omit<SVGProps<SVGSVGElement>, "children"> & { size?: IconSize };
 
-/** Shared 24px-grid stroke icon wrapper; sizing comes from `.icon-*` token classes. */
+/** Shared 24-unit-grid stroke icon wrapper; sizing comes from `.icon-*` token classes. */
 function Svg({ size = "md", className, children, ...rest }: IconProps & { children: ReactNode }) {
   return (
     <svg

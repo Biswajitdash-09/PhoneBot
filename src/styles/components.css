@@ -52,7 +52,7 @@
   z-index: var(--z-topbar);
   height: var(--topbar-height);
   background: color-mix(in srgb, var(--color-bg) 84%, transparent);
-  backdrop-filter: blur(14px);
+  backdrop-filter: blur(var(--blur-topbar));
   border-bottom: var(--border-width) solid var(--color-border);
 }
 
@@ -494,7 +494,7 @@
   }
 }
 
-/* Below 1280px the desktop grid tightens gaps and scales the phone to keep content readable. */
+/* Below the wide desktop breakpoint the grid tightens gaps and scales the phone down. */
 @variant deskwide {
   .app-layout {
     gap: var(--space-10);
@@ -1361,7 +1361,7 @@
   align-items: center;
   padding: var(--space-12) var(--space-7) var(--space-9);
   background: var(--color-overlay);
-  backdrop-filter: blur(3px);
+  backdrop-filter: blur(var(--blur-dialog));
   overflow-y: auto;
   animation: pb-fade-in var(--duration-base) var(--ease-standard);
 }
@@ -2098,7 +2098,7 @@
   justify-content: center;
   padding: var(--space-8);
   background: var(--color-overlay);
-  backdrop-filter: blur(4px);
+  backdrop-filter: blur(var(--blur-sheet));
   animation: pb-fade-in var(--duration-base) var(--ease-standard);
 }
 
@@ -2314,7 +2314,7 @@
 
 .qa-grid {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(260px, 1fr));
+  grid-template-columns: repeat(auto-fill, minmax(var(--qa-grid-min), 1fr));
   gap: var(--space-6);
   align-items: start;
 }
@@ -2328,7 +2328,7 @@
 
 .qa-swatches {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(180px, 1fr));
+  grid-template-columns: repeat(auto-fill, minmax(var(--qa-swatch-min), 1fr));
   gap: var(--space-5);
 }
 
@@ -2490,7 +2490,7 @@
 
 .qa-dialog-grid {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(300px, 1fr));
+  grid-template-columns: repeat(auto-fill, minmax(var(--qa-dialog-min), 1fr));
   gap: var(--space-7);
   align-items: start;
 }

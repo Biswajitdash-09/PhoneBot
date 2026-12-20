@@ -144,8 +144,8 @@ export function DesignGallery() {
           Responsive frames
         </h2>
         <p className="qa-section-note">
-          Live iframes of the home page. The 390px frame is full size; 820 and 1440 are scaled to
-          half so the whole viewport fits on a laptop screen.
+          Live iframes of the home page. The phone frame is full size; tablet and desktop are scaled
+          to half so the whole viewport fits on a laptop screen.
         </p>
         <div className="qa-frames">
           <div className="qa-frame qa-frame-390">
@@ -260,7 +260,7 @@ export function DesignGallery() {
           <DialogPreview label="Ask prompt" note="Waiting for typed input">
             <UssdDialog screen={ASK} secondsLeft={52} preview onSubmit={noop} onCancel={noop} />
           </DialogPreview>
-          <DialogPreview label="USSD code running" note="Minimum 400ms overlay">
+          <DialogPreview label="USSD code running" note="Minimum short overlay">
             <UssdDialog screen={loadingScreen()} pending preview onSubmit={noop} onCancel={noop} />
           </DialogPreview>
           <DialogPreview label="Streaming answer" note="Tokens arrive with a caret">
@@ -416,10 +416,10 @@ export function DesignGallery() {
           {[
             "Only palette tokens and approved extensions are used; no raw hex, px or ms outside tokens.css and the typed mirror.",
             "Text contrast meets 4.5:1 (7:1 for body copy); the contrast never-list is enforced by unit tests.",
-            "Every control has a 44px minimum target, visible focus ring and a text or aria label.",
+            "Every control has a comfortable minimum target, visible focus ring and a text or aria label.",
             "USSD dialog text stays within 182 characters per page and wraps without clipping.",
             "Feedback never relies on colour: copy, icon and weight carry success and error states.",
-            "Motion respects prefers-reduced-motion and never exceeds the 300ms standard duration.",
+            "Motion respects prefers-reduced-motion and never exceeds the standard duration token.",
             "Phone, tablet and desktop layouts have no horizontal scroll at 390, 820 and 1440 widths.",
             "Offline, loading, empty, error and expired states each have a designed screen.",
           ].map((item) => (
