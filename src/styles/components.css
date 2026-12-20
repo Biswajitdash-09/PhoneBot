@@ -1,0 +1,24 @@
+/* Component styles: every value references a token from tokens.css. */
+.variant-probe {
+  color: var(--color-muted);
+}
+
+@variant desk {
+  .variant-probe {
+    color: var(--color-ink-inverse);
+  }
+}
+
+@variant max-desk {
+  .variant-probe {
+    padding: var(--space-8);
+  }
+}
+
+@variant tab {
+  @variant max-desk {
+    .variant-probe {
+      margin: var(--space-4);
+    }
+  }
+}

@@ -1,0 +1,161 @@
+/*
+ * PhoneBot design tokens — single source of truth for every visual value.
+ * Primitives are taken verbatim from the MotionSites reference; extensions are
+ * the documented, approved additions. No other file may define raw hex/px/ms.
+ */
+@theme static {
+  /* Palette primitives (locked) */
+  --color-primary: #1a40ff;
+  --color-accent: #9a5cf0;
+  --color-ink-inverse: #f5f5f5;
+  --color-white: #ffffff;
+  --color-muted: #ababab;
+  --color-border: #303030;
+
+  /* Approved extensions derived from the palette */
+  --color-bg: #000000;
+  --color-surface-1: color-mix(in srgb, #303030 45%, #000000);
+  --color-surface-2: #303030;
+  --color-overlay: rgba(0, 0, 0, 0.65);
+  --color-ring-subtle: rgba(255, 255, 255, 0.1);
+  --color-ring-strong: rgba(255, 255, 255, 0.25);
+  --color-focus-ring: #f5f5f5;
+  --state-disabled-opacity: 0.45;
+
+  /* Type: single system stack, ref scale 11/13/16 + approved display steps */
+  --font-sans: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto,
+    "Helvetica Neue", Arial, sans-serif;
+  --text-xs: 11px;
+  --text-xs--line-height: 16.5px;
+  --text-sm: 13px;
+  --text-sm--line-height: 19.5px;
+  --text-base: 16px;
+  --text-base--line-height: 24px;
+  --text-lg: 20px;
+  --text-lg--line-height: 28px;
+  --text-xl: 25px;
+  --text-xl--line-height: 32px;
+  --text-2xl: 31px;
+  --text-2xl--line-height: 36px;
+  --text-3xl: 39px;
+  --text-3xl--line-height: 44px;
+  --text-4xl: 49px;
+  --text-4xl--line-height: 52px;
+
+  /* Spacing: base unit 4px is the ref's rhythm; utilities step by the 2px scale */
+  --spacing: 2px;
+  --space-1: 2px;
+  --space-2: 4px;
+  --space-3: 6px;
+  --space-4: 8px;
+  --space-5: 10px;
+  --space-6: 12px;
+  --space-7: 14px;
+  --space-8: 16px;
+  --space-9: 24px;
+  --space-10: 32px;
+  --space-11: 44px;
+  --space-12: 48px;
+  --space-13: 96px;
+  --space-14: 168px;
+
+  /* Shapes: ref set + approved pill normalisation and device bezel radius */
+  --radius-md: 5px;
+  --radius-lg: 14px;
+  --radius-xl: 16px;
+  --radius-pill: 9999px;
+  --radius-device: 48px;
+
+  /* Elevation (verbatim from ref) */
+  --shadow-sm: rgba(0, 0, 0, 0) 0px 0px 0px 0px, rgba(0, 0, 0, 0) 0px 0px 0px 0px,
+    rgba(0, 0, 0, 0) 0px 0px 0px 0px, rgba(0, 0, 0, 0) 0px 0px 0px 0px,
+    rgba(255, 255, 255, 0.1) 0px 0px 0px 1px inset;
+  --shadow-md: rgba(0, 0, 0, 0) 0px 0px 0px 0px, rgba(0, 0, 0, 0) 0px 0px 0px 0px,
+    rgba(0, 0, 0, 0) 0px 0px 0px 0px, rgba(0, 0, 0, 0) 0px 0px 0px 0px,
+    rgba(255, 255, 255, 0.25) 0px 0px 0px 1px inset;
+  --shadow-lg: rgba(0, 0, 0, 0) 0px 0px 0px 0px, rgba(0, 0, 0, 0) 0px 0px 0px 0px,
+    rgba(0, 0, 0, 0) 0px 0px 0px 0px, rgba(0, 0, 0, 0) 0px 0px 0px 0px,
+    rgba(0, 0, 0, 0.1) 0px 10px 15px -3px, rgba(0, 0, 0, 0.1) 0px 4px 6px -4px;
+  --shadow-xl: rgba(181, 123, 255, 0.45) 0px 1px 0px 0px inset,
+    rgba(0, 0, 0, 0.35) 0px -8px 24px 0px;
+
+  /* Motion (ref cubic-bezier; extraction artifacts ignored) */
+  --ease-standard: cubic-bezier(0.4, 0, 0.2, 1);
+  --duration-fast: 150ms;
+  --duration-base: 200ms;
+  --duration-slow: 300ms;
+  --duration-instant: 0.01ms;
+  /* Minimum time the "USSD code running…" overlay stays visible */
+  --duration-min-overlay: 400ms;
+  --duration-toast: 4000ms;
+
+  /* Layout breakpoints: mobile <= 640, tablet 641-1023, desktop >= 1024 */
+  --breakpoint-tab: 641px;
+  --breakpoint-desk: 1024px;
+}
+
+/* Semantic z-layers so stacking never uses magic numbers */
+:root {
+  --z-base: 0;
+  --z-sticky: 10;
+  --z-topbar: 20;
+  --z-backdrop: 30;
+  --z-dialog: 40;
+  --z-sheet: 50;
+  --z-toast: 60;
+  --phone-width: 390px;
+  --phone-height: 844px;
+  --sidebar-width: 248px;
+  --topbar-height: 64px;
+
+  /* Structural sizes (the only place raw pixel values live) */
+  --border-width: 1px;
+  --focus-ring-width: 2px;
+  --focus-ring-offset: 2px;
+  --tap-min: 44px;
+  --icon-xs: 14px;
+  --icon-sm: 16px;
+  --icon-md: 20px;
+  --icon-lg: 24px;
+  --icon-xl: 32px;
+  --icon-2xl: 48px;
+  --phone-bezel: 10px;
+  --phone-radius-inner: 38px;
+  --key-size: 60px;
+  --call-size: 64px;
+  --ring-size: 34px;
+  --ring-stroke: 3px;
+  --dot-size: 6px;
+  --caret-width: 2px;
+  --sheet-width: 360px;
+  --toast-width: 340px;
+  --content-max-width: 760px;
+  --page-max-width: 1480px;
+  --dialog-max-width: 328px;
+  --dialog-max-height: 62%;
+  --transcript-max-height: 420px;
+  --section-gap: 96px;
+
+  /* Derived phone geometry */
+  --phone-outer-width: calc(var(--phone-width) + var(--phone-bezel) * 2);
+  --phone-outer-height: calc(var(--phone-height) + var(--phone-bezel) * 2);
+  --phone-scale: 1;
+
+  /* Control and chrome sizes */
+  --control-sm: 36px;
+  --badge-height: 24px;
+  --icon-2xs: 12px;
+  --home-indicator-width: 134px;
+  --home-indicator-height: 5px;
+  --key-gap: 10px;
+  --line-avatar: 24px;
+  --node-badge: 22px;
+  --history-pad-top: 64px;
+
+  /* QA gallery preview frames */
+  --qa-frame-390: 390px;
+  --qa-frame-820: 820px;
+  --qa-frame-1440: 1440px;
+  --qa-frame-height: 900px;
+  --qa-frame-height-mobile: 844px;
+}
