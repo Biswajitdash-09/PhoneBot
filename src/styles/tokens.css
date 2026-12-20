@@ -91,8 +91,14 @@
 
   /* Layout breakpoints: mobile <= 640, tablet 641-1023, desktop >= 1024 */
   --breakpoint-tab: 641px;
+  --breakpoint-tabmd: 761px;
   --breakpoint-desk: 1024px;
+  --breakpoint-deskwide: 1280px;
 }
+
+/* Height-based variants for fitting the scaled phone on short desktop viewports */
+@custom-variant short (@media (max-height: 961px));
+@custom-variant shorter (@media (max-height: 800px));
 
 /* Semantic z-layers so stacking never uses magic numbers */
 :root {

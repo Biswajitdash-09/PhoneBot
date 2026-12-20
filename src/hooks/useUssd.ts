@@ -1,0 +1,850 @@
+"use client";
+
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { hapticTick, playDtmf } from "@/lib/client/tones";
+import {
+  endedScreen,
+  expiredScreen,
+  loadingScreen,
+  normalizeInput,
+  offlineScreen,
+  screenText,
+} from "@/lib/ussd/copy";
+import { demoAnswer, demoQuiz, demoStreamText } from "@/lib/ussd/demo";
+import {
+  DEFAULT_MAX_CHARS,
+  applyInput,
+  completeAnswer,
+  completeQuiz,
+  expireCore,
+  initialCore,
+} from "@/lib/ussd/fsm";
+import { sanitizeForUssd, truncateWords } from "@/lib/ussd/text";
+import type {
+  Phase,
+  SessionCore,
+  SessionDetail,
+  SessionSummary,
+  UssdJsonResponse,
+  UssdScreen,
+  UssdStreamEvent,
+} from "@/lib/ussd/types";
+
+/** Public runtime config handed from the server layout to the client app. */
+export type PublicConfig = {
+  appName: string;
+  ussdCode: string;
+  demoMode: boolean;
+  sessionTtlSeconds: number;
+};
+
+export type CallStatus = "idle" | "dialing" | "open";
+
+export type CallState = {
+  status: CallStatus;
+  sessionId: string | null;
+  screen: UssdScreen | null;
+  expiresAt: number | null;
+  demo: boolean;
+  offline: boolean;
+  networkDown: boolean;
+  model: string | null;
+  /** Waiting for the server / showing the "USSD code running…" overlay. */
+  pending: boolean;
+  streaming: boolean;
+  streamingText: string;
+  /** True after the local 60s window closed; the next input shows "expired". */
+  expired: boolean;
+  /** True while a client-side partial answer with "1. Retry" is showing. */
+  dropped: boolean;
+};
+
+export type TranscriptLine = {
+  id: string;
+  role: "user" | "bot";
+  text: string;
+  kind: string;
+  at: number;
+};
+
+const INITIAL_CALL: CallState = {
+  status: "idle",
+  sessionId: null,
+  screen: null,
+  expiresAt: null,
+  demo: false,
+  offline: false,
+  networkDown: false,
+  model: null,
+  pending: false,
+  streaming: false,
+  streamingText: "",
+  expired: false,
+  dropped: false,
+};
+
+const IDLE_PATCH: Partial<CallState> = {
+  status: "idle",
+  sessionId: null,
+  screen: null,
+  expiresAt: null,
+  demo: false,
+  offline: false,
+  networkDown: false,
+  model: null,
+  pending: false,
+  streaming: false,
+  streamingText: "",
+  expired: false,
+  dropped: false,
+};
+
+const MIN_OVERLAY_MS = 400;
+const MAX_DIAL_CHARS = 24;
+const MAX_LINES = 60;
+
+function sleep(ms: number): Promise<void> {
+  return new Promise((resolve) => setTimeout(resolve, ms));
+}
+
+function lineId(): string {
+  return `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 7)}`;
+}
+
+function parseFrame(frame: string): { event: string; data: unknown } | null {
+  let event = "message";
+  const dataLines: string[] = [];
+  for (const rawLine of frame.split("\n")) {
+    const line = rawLine.trimEnd();
+    if (line.startsWith("event:")) event = line.slice(6).trim();
+    else if (line.startsWith("data:")) dataLines.push(line.slice(5).trim());
+  }
+  if (dataLines.length === 0) return null;
+  try {
+    return { event, data: JSON.parse(dataLines.join("\n")) as unknown };
+  } catch {
+    return null;
+  }
+}
+
+function isTerminalState(state: Phase | null): boolean {
+  return state === "EXPIRED" || state === "ENDED";
+}
+
+/**
+ * Client-side controller for one PhoneBot "call": dialer input, USSD dialog
+ * state, SSE streaming, the 60-second session window, offline demo mode and
+ * Recents. The server stays authoritative when online.
+ */
+export function useUssd(config: PublicConfig) {
+  const [call, setCall] = useState<CallState>(INITIAL_CALL);
+  const callRef = useRef<CallState>(INITIAL_CALL);
+  const [dialed, setDialedState] = useState(config.ussdCode);
+  const [liveLines, setLiveLines] = useState<TranscriptLine[]>([]);
+  const [recents, setRecents] = useState<SessionSummary[]>([]);
+  const [detail, setDetail] = useState<SessionDetail | null>(null);
+  const [detailLoading, setDetailLoading] = useState(false);
+  const [muted, setMuted] = useState(false);
+  const mutedRef = useRef(false);
+  // Start null so prerender never reads the clock; the countdown effect fills it after mount.
+  const [now, setNow] = useState<number | null>(null);
+
+  const coreRef = useRef<SessionCore | null>(null);
+  const abortRef = useRef<AbortController | null>(null);
+  const retryRef = useRef<{ input: string } | null>(null);
+  const recentsTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  const updateCall = useCallback(
+    (patch: Partial<CallState> | ((current: CallState) => CallState)) => {
+      const current = callRef.current;
+      const next = typeof patch === "function" ? patch(current) : { ...current, ...patch };
+      callRef.current = next;
+      setCall(next);
+    },
+    [],
+  );
+
+  const pushLine = useCallback((role: "user" | "bot", text: string, kind: string) => {
+    const line: TranscriptLine = { id: lineId(), role, text, kind, at: Date.now() };
+    setLiveLines((previous) => [...previous.slice(-(MAX_LINES - 1)), line]);
+  }, []);
+
+  /* ---------------------------------------------------------------- */
+  /* Preferences (mute)                                                */
+  /* ---------------------------------------------------------------- */
+
+  useEffect(() => {
+    try {
+      const stored = window.localStorage.getItem("pb_muted") === "1";
+      mutedRef.current = stored;
+      setMuted(stored);
+    } catch {
+      // Storage can be unavailable in private mode; default to sound on.
+    }
+  }, []);
+
+  const toggleMute = useCallback(() => {
+    const next = !mutedRef.current;
+    mutedRef.current = next;
+    setMuted(next);
+    try {
+      window.localStorage.setItem("pb_muted", next ? "1" : "0");
+    } catch {
+      // Ignore storage failures.
+    }
+    if (!next) {
+      playDtmf("5", false);
+      hapticTick(false);
+    }
+  }, []);
+
+  /* ---------------------------------------------------------------- */
+  /* Recents                                                           */
+  /* ---------------------------------------------------------------- */
+
+  const loadRecents = useCallback(async () => {
+    try {
+      const response = await fetch("/api/sessions", { cache: "no-store" });
+      if (!response.ok) return;
+      const data = (await response.json()) as { ok: boolean; sessions?: SessionSummary[] };
+      if (data.ok && Array.isArray(data.sessions)) setRecents(data.sessions);
+    } catch {
+      // Offline or server unavailable: keep whatever list we already have.
+    }
+  }, []);
+
+  const scheduleRecents = useCallback(
+    (delay = 350) => {
+      if (recentsTimerRef.current) clearTimeout(recentsTimerRef.current);
+      recentsTimerRef.current = setTimeout(() => {
+        void loadRecents();
+      }, delay);
+    },
+    [loadRecents],
+  );
+
+  useEffect(() => {
+    void loadRecents();
+    return () => {
+      if (recentsTimerRef.current) clearTimeout(recentsTimerRef.current);
+      abortRef.current?.abort();
+    };
+  }, [loadRecents]);
+
+  /* ---------------------------------------------------------------- */
+  /* Countdown                                                         */
+  /* ---------------------------------------------------------------- */
+
+  useEffect(() => {
+    if (call.status !== "open" || call.expiresAt === null) return;
+    setNow(Date.now());
+    const id = setInterval(() => setNow(Date.now()), 250);
+    return () => clearInterval(id);
+  }, [call.status, call.expiresAt]);
+
+  const msLeft =
+    call.status === "open" && call.expiresAt !== null && now !== null
+      ? Math.max(0, call.expiresAt - now)
+      : null;
+  const secondsLeft = msLeft === null ? null : Math.ceil(msLeft / 1000);
+
+  /* ---------------------------------------------------------------- */
+  /* Dialer                                                            */
+  /* ---------------------------------------------------------------- */
+
+  const setDialed = useCallback((value: string) => {
+    setDialedState(value.replace(/[^0-9*#+]/g, "").slice(0, MAX_DIAL_CHARS));
+  }, []);
+
+  const pressKey = useCallback((key: string) => {
+    playDtmf(key, mutedRef.current);
+    hapticTick(mutedRef.current);
+    setDialedState((previous) =>
+      previous.length >= MAX_DIAL_CHARS ? previous : previous + key,
+    );
+  }, []);
+
+  const backspace = useCallback(() => {
+    setDialedState((previous) => previous.slice(0, -1));
+  }, []);
+
+  /* ---------------------------------------------------------------- */
+  /* Call lifecycle                                                    */
+  /* ---------------------------------------------------------------- */
+
+  const closeCall = useCallback(() => {
+    abortRef.current?.abort();
+    abortRef.current = null;
+    coreRef.current = null;
+    retryRef.current = null;
+    updateCall(IDLE_PATCH);
+    setDetail(null);
+    setDetailLoading(false);
+  }, [updateCall]);
+
+  const startOfflineDemo = useCallback(() => {
+    const core = initialCore();
+    coreRef.current = core;
+    retryRef.current = null;
+    updateCall({
+      status: "open",
+      sessionId: null,
+      screen: core.screen,
+      expiresAt: Date.now() + config.sessionTtlSeconds * 1000,
+      demo: true,
+      offline: true,
+      networkDown: false,
+      model: "Offline demo",
+      pending: false,
+      streaming: false,
+      streamingText: "",
+      expired: false,
+      dropped: false,
+    });
+    pushLine("bot", screenText(core.screen), core.screen.kind);
+  }, [config.sessionTtlSeconds, pushLine, updateCall]);
+
+  const dial = useCallback(async () => {
+    if (callRef.current.status !== "idle") return;
+    const code = dialed.trim() || config.ussdCode;
+    setDetail(null);
+    abortRef.current?.abort();
+    abortRef.current = null;
+    retryRef.current = null;
+    coreRef.current = null;
+    setLiveLines([]);
+    const startedAt = Date.now();
+    updateCall({
+      status: "dialing",
+      sessionId: null,
+      screen: loadingScreen(),
+      expiresAt: null,
+      demo: config.demoMode,
+      offline: false,
+      networkDown: false,
+      model: null,
+      pending: true,
+      streaming: false,
+      streamingText: "",
+      expired: false,
+      dropped: false,
+    });
+
+    const finish = async (patch: Partial<CallState>) => {
+      const wait = MIN_OVERLAY_MS - (Date.now() - startedAt);
+      if (wait > 0) await sleep(wait);
+      if (callRef.current.status !== "dialing") return;
+      updateCall({ ...patch, status: "open", pending: false });
+    };
+
+    if (typeof navigator !== "undefined" && navigator.onLine === false) {
+      await finish({
+        screen: offlineScreen(),
+        networkDown: true,
+        offline: false,
+        sessionId: null,
+        expiresAt: null,
+      });
+      return;
+    }
+
+    try {
+      const response = await fetch("/api/ussd", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ action: "dial", code }),
+      });
+      const data = (await response.json()) as UssdJsonResponse;
+      if (data.ok && data.sessionId && data.screen) {
+        const expiresAt = data.expiresAt
+          ? Date.parse(data.expiresAt)
+          : Date.now() + config.sessionTtlSeconds * 1000;
+        await finish({
+          screen: data.screen,
+          sessionId: data.sessionId,
+          expiresAt,
+          demo: data.demo,
+          offline: false,
+          networkDown: false,
+        });
+        pushLine("bot", screenText(data.screen), data.screen.kind);
+        scheduleRecents(200);
+        return;
+      }
+      await finish({
+        screen: data.screen ?? offlineScreen(),
+        sessionId: null,
+        expiresAt: null,
+        demo: data.demo,
+        offline: false,
+        networkDown: false,
+      });
+      if (data.screen) pushLine("bot", screenText(data.screen), data.screen.kind);
+    } catch {
+      await finish({
+        screen: offlineScreen(),
+        sessionId: null,
+        expiresAt: null,
+        networkDown: true,
+        offline: false,
+      });
+    }
+  }, [config.demoMode, config.sessionTtlSeconds, config.ussdCode, dialed, pushLine, scheduleRecents, updateCall]);
+
+  const cancel = useCallback(() => {
+    const current = callRef.current;
+    if (current.sessionId && !current.offline) {
+      void fetch("/api/ussd", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ action: "cancel", sessionId: current.sessionId }),
+        keepalive: true,
+      }).catch(() => undefined);
+      scheduleRecents(700);
+    }
+    closeCall();
+  }, [closeCall, scheduleRecents]);
+
+  const ok = useCallback(() => {
+    const hadSession = Boolean(callRef.current.sessionId);
+    closeCall();
+    if (hadSession) scheduleRecents(500);
+  }, [closeCall, scheduleRecents]);
+
+  /* ---------------------------------------------------------------- */
+  /* Offline demo turns (same FSM, canned answers)                     */
+  /* ---------------------------------------------------------------- */
+
+  const sendOffline = useCallback(
+    async (input: string) => {
+      const core = coreRef.current;
+      if (!core) return;
+      const current = callRef.current;
+
+      if (current.expiresAt !== null && Date.now() >= current.expiresAt) {
+        coreRef.current = expireCore(core);
+        pushLine("user", input, "input");
+        pushLine("bot", "This session has expired", "expired");
+        updateCall({
+          screen: expiredScreen(),
+          expired: true,
+          pending: false,
+          streaming: false,
+          streamingText: "",
+        });
+        return;
+      }
+
+      const result = applyInput(core, input, DEFAULT_MAX_CHARS);
+      if (result.type === "screen") {
+        coreRef.current = result.core;
+        if (result.userText) pushLine("user", result.userText, "input");
+        if (result.botText) pushLine("bot", result.botText, result.screen.kind);
+        updateCall({
+          screen: result.screen,
+          expired: result.core.phase === "EXPIRED" || result.core.phase === "ENDED",
+        });
+        return;
+      }
+
+      coreRef.current = result.core;
+      pushLine("user", result.userText, "input");
+      const startedAt = Date.now();
+      updateCall({ pending: true, streaming: false, streamingText: "", screen: loadingScreen() });
+      const controller = new AbortController();
+      abortRef.current = controller;
+
+      if (result.task.kind === "quiz") {
+        await sleep(650);
+        if (controller.signal.aborted) return;
+        const quiz = demoQuiz(result.task.topic, result.core.turns);
+        const doneCore = completeQuiz(result.core, quiz, DEFAULT_MAX_CHARS);
+        coreRef.current = doneCore;
+        updateCall({ pending: false, streaming: false, screen: doneCore.screen });
+        pushLine("bot", screenText(doneCore.screen), "quiz");
+        return;
+      }
+
+      const answer = demoAnswer(result.task);
+      const overlayWait = MIN_OVERLAY_MS - (Date.now() - startedAt);
+      if (overlayWait > 0) await sleep(overlayWait);
+      if (controller.signal.aborted) return;
+      updateCall({ pending: false, streaming: true, streamingText: "" });
+
+      let text = "";
+      const streamed = await demoStreamText(
+        answer,
+        (delta) => {
+          if (controller.signal.aborted) return;
+          text += delta;
+          updateCall({ streamingText: text });
+        },
+        { delayMs: 26, signal: controller.signal },
+      );
+      if (controller.signal.aborted) return;
+      // Let the last chunk paint as streaming before the final screen replaces it.
+      await sleep(160);
+      if (controller.signal.aborted) return;
+      const doneCore = completeAnswer(result.core, streamed || text, {
+        maxChars: DEFAULT_MAX_CHARS,
+      });
+      coreRef.current = doneCore;
+      updateCall({
+        pending: false,
+        streaming: false,
+        streamingText: "",
+        screen: doneCore.screen,
+        model: "Offline demo",
+      });
+      pushLine("bot", screenText(doneCore.screen), doneCore.screen.kind);
+    },
+    [pushLine, updateCall],
+  );
+
+  /* ---------------------------------------------------------------- */
+  /* Online turns (JSON for menus, SSE for streamed answers)           */
+  /* ---------------------------------------------------------------- */
+
+  const showDropped = useCallback(
+    (text: string, retryInput: string) => {
+      const clean = text.trim()
+        ? truncateWords(sanitizeForUssd(text) || text.replace(/\s+/g, " ").trim(), 120)
+        : "";
+      const screen: UssdScreen = {
+        kind: "answer",
+        step: "answer",
+        text: clean ? `${clean} ...` : "The line dropped before an answer arrived.",
+        options: [
+          { key: "1", label: "Retry" },
+          { key: "9", label: "Main menu" },
+          { key: "0", label: "Exit" },
+        ],
+        input: { type: "numeric", placeholder: "Enter option", maxLength: 6 },
+        action: "send",
+        incomplete: true,
+      };
+      retryRef.current = { input: retryInput };
+      updateCall({
+        pending: false,
+        streaming: false,
+        streamingText: "",
+        screen,
+        dropped: true,
+        expired: false,
+      });
+      pushLine("bot", screenText(screen), "answer");
+    },
+    [pushLine, updateCall],
+  );
+
+  const send = useCallback(
+    async (raw: string) => {
+      const current = callRef.current;
+      if (
+        current.status !== "open" ||
+        current.pending ||
+        current.streaming ||
+        current.screen?.kind === "loading"
+      ) {
+        return;
+      }
+      const input = normalizeInput(raw);
+
+      // OK closes the call when nothing is selected or typed.
+      if (!input) {
+        if (current.screen?.action === "ok") {
+          if (current.offline || current.networkDown || current.expired) {
+            closeCall();
+          } else {
+            ok();
+          }
+        }
+        return;
+      }
+
+      if (current.offline) {
+        await sendOffline(input);
+        return;
+      }
+
+      if (current.networkDown) {
+        if (input === "1") startOfflineDemo();
+        return;
+      }
+
+      // Local expiry check: the next input always shows the expired screen.
+      if (current.expiresAt !== null && Date.now() >= current.expiresAt) {
+        pushLine("user", input, "input");
+        pushLine("bot", "This session has expired", "expired");
+        updateCall({
+          screen: expiredScreen(),
+          expired: true,
+          pending: false,
+          streaming: false,
+          streamingText: "",
+        });
+        if (current.sessionId) {
+          void fetch("/api/ussd", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ action: "cancel", sessionId: current.sessionId }),
+            keepalive: true,
+          }).catch(() => undefined);
+          scheduleRecents(600);
+        }
+        return;
+      }
+
+      if (!current.sessionId) return;
+
+      // A synthetic "1. Retry" screen resends the original input.
+      const retry = retryRef.current;
+      const outgoing = current.dropped && input === "1" && retry ? retry.input : input;
+      retryRef.current = null;
+
+      const previousScreen = current.screen;
+      const startedAt = Date.now();
+      const overlayUntil = startedAt + MIN_OVERLAY_MS;
+      abortRef.current?.abort();
+      const controller = new AbortController();
+      abortRef.current = controller;
+
+      pushLine("user", outgoing, "input");
+      updateCall({
+        pending: true,
+        streaming: false,
+        streamingText: "",
+        screen: loadingScreen(),
+        dropped: false,
+      });
+
+      let partial = "";
+      let revealTimer: ReturnType<typeof setTimeout> | null = null;
+      let revealed = false;
+      const result: { screen: UssdScreen | null; state: Phase | null; model: string | null } = {
+        screen: null,
+        state: null,
+        model: null,
+      };
+      const reveal = () => {
+        if (revealed) return;
+        revealed = true;
+        updateCall({ pending: false, streaming: true });
+      };
+      const clearReveal = () => {
+        if (revealTimer) clearTimeout(revealTimer);
+        revealTimer = null;
+      };
+      const waitForOverlay = async () => {
+        const wait = overlayUntil - Date.now();
+        if (wait > 0) await sleep(wait);
+      };
+
+      try {
+        const response = await fetch("/api/ussd", {
+          method: "POST",
+          headers: { "Content-Type": "application/json", Accept: "text/event-stream" },
+          body: JSON.stringify({ action: "input", sessionId: current.sessionId, input: outgoing }),
+          signal: controller.signal,
+        });
+        const contentType = response.headers.get("content-type") ?? "";
+
+        if (response.ok && contentType.includes("text/event-stream") && response.body) {
+          const reader = response.body.getReader();
+          const decoder = new TextDecoder();
+          let buffer = "";
+          let finished = false;
+          while (!finished) {
+            const chunk = await reader.read();
+            if (chunk.done) break;
+            buffer += decoder.decode(chunk.value, { stream: true });
+            let boundary = buffer.indexOf("\n\n");
+            while (boundary >= 0) {
+              const frame = buffer.slice(0, boundary);
+              buffer = buffer.slice(boundary + 2);
+              boundary = buffer.indexOf("\n\n");
+              const parsed = parseFrame(frame);
+              if (!parsed) continue;
+              if (parsed.event === "delta") {
+                const delta = (parsed.data as { text?: string }).text ?? "";
+                partial += delta;
+                updateCall({ streamingText: partial });
+                if (!revealed) {
+                  const wait = overlayUntil - Date.now();
+                  if (wait <= 0) reveal();
+                  else if (!revealTimer) revealTimer = setTimeout(reveal, wait);
+                }
+              } else if (parsed.event === "done") {
+                const data = parsed.data as Extract<UssdStreamEvent, { event: "done" }>["data"];
+                result.screen = data.screen;
+                result.state = data.state;
+                result.model = data.model;
+                finished = true;
+                break;
+              } else if (parsed.event === "error") {
+                const data = parsed.data as Extract<UssdStreamEvent, { event: "error" }>["data"];
+                result.screen = data.screen;
+                result.state = data.state;
+                finished = true;
+                break;
+              }
+            }
+          }
+          clearReveal();
+          if (controller.signal.aborted) return;
+          if (result.screen) {
+            const finalScreen = result.screen;
+            updateCall({
+              pending: false,
+              streaming: false,
+              streamingText: "",
+              screen: finalScreen,
+              model: result.model ?? callRef.current.model,
+              expired: isTerminalState(result.state),
+              dropped: false,
+            });
+            pushLine("bot", screenText(finalScreen), finalScreen.kind);
+            scheduleRecents();
+          } else if (partial.trim()) {
+            showDropped(partial, outgoing);
+          } else {
+            await waitForOverlay();
+            if (controller.signal.aborted) return;
+            showDropped("", outgoing);
+          }
+          return;
+        }
+
+        const data = (await response.json()) as UssdJsonResponse;
+        await waitForOverlay();
+        if (controller.signal.aborted) return;
+        if (data.busy) {
+          // Server is still finishing a retried turn: keep the local screen.
+          updateCall({ pending: false, screen: previousScreen });
+          return;
+        }
+        const nextExpired = isTerminalState(data.state);
+        updateCall({
+          pending: false,
+          streaming: false,
+          streamingText: "",
+          screen: data.screen,
+          sessionId: data.sessionId ?? callRef.current.sessionId,
+          expiresAt: data.expiresAt ? Date.parse(data.expiresAt) : callRef.current.expiresAt,
+          demo: data.demo,
+          model: data.model ?? callRef.current.model,
+          expired: nextExpired,
+          dropped: false,
+        });
+        pushLine("bot", screenText(data.screen), data.screen.kind);
+        scheduleRecents();
+      } catch {
+        if (controller.signal.aborted) return;
+        clearReveal();
+        if (partial.trim()) {
+          showDropped(partial, outgoing);
+          return;
+        }
+        const offline = offlineScreen();
+        updateCall({
+          pending: false,
+          streaming: false,
+          streamingText: "",
+          screen: offline,
+          networkDown: true,
+          dropped: false,
+        });
+        pushLine("bot", screenText(offline), "error");
+      }
+    },
+    [closeCall, ok, pushLine, scheduleRecents, sendOffline, showDropped, startOfflineDemo, updateCall],
+  );
+
+  /* ---------------------------------------------------------------- */
+  /* Recents detail                                                    */
+  /* ---------------------------------------------------------------- */
+
+  const openSession = useCallback(async (id: string) => {
+    setDetail(null);
+    setDetailLoading(true);
+    try {
+      const response = await fetch(`/api/sessions/${id}`, { cache: "no-store" });
+      if (response.ok) {
+        const data = (await response.json()) as { ok: boolean } & SessionDetail;
+        if (data.ok) setDetail(data);
+      }
+    } catch {
+      // Offline: leave the overlay closed.
+    }
+    setDetailLoading(false);
+  }, []);
+
+  const closeDetail = useCallback(() => {
+    setDetail(null);
+    setDetailLoading(false);
+  }, []);
+
+  const clearRecents = useCallback(async () => {
+    try {
+      const response = await fetch("/api/sessions", { method: "DELETE" });
+      if (response.ok) setRecents([]);
+    } catch {
+      // Offline: nothing to clear on the server.
+    }
+  }, []);
+
+  const activeMenu = call.screen?.menu ?? null;
+  const activeStep = call.screen?.step ?? null;
+
+  return useMemo(
+    () => ({
+      call,
+      dialed,
+      setDialed,
+      pressKey,
+      backspace,
+      dial,
+      send,
+      cancel,
+      ok,
+      muted,
+      toggleMute,
+      recents,
+      detail,
+      detailLoading,
+      openSession,
+      closeDetail,
+      clearRecents,
+      liveLines,
+      secondsLeft,
+      activeMenu,
+      activeStep,
+      endedScreen,
+    }),
+    [
+      activeMenu,
+      activeStep,
+      backspace,
+      call,
+      cancel,
+      clearRecents,
+      closeDetail,
+      detail,
+      detailLoading,
+      dial,
+      dialed,
+      liveLines,
+      muted,
+      ok,
+      openSession,
+      pressKey,
+      recents,
+      secondsLeft,
+      send,
+      setDialed,
+      toggleMute,
+    ],
+  );
+}
+
+export type UssdController = ReturnType<typeof useUssd>;
