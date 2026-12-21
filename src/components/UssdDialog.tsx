@@ -47,10 +47,17 @@ export function UssdDialog({
 }: UssdDialogProps) {
   const inputId = useId();
   const inputRef = useRef<HTMLInputElement | null>(null);
-  const [value, setValue] = useState("");
-  const [selected, setSelected] = useState<string | null>(null);
+  // Draft reply and highlighted row are tagged with their screen, so a new screen starts empty without an effect.
+  const [draft, setDraft] = useState<{ screen: UssdScreen; value: string; selected: string | null }>({
+    screen,
+    value: "",
+    selected: null,
+  });
+  const value = draft.screen === screen ? draft.value : "";
+  const selected = draft.screen === screen ? draft.selected : null;
 
-  const isLoading = screen.kind === "loading" || pending;
+  // Streaming takes over the body once the overlay minimum has passed, even while the old screen is still "loading".
+  const isLoading = screen.kind === "loading" ? !streaming : pending && !streaming;
   const showStreaming = !isLoading && streaming;
   const showRing =
     secondsLeft !== null && screen.kind !== "loading" && screen.kind !== "expired" && screen.kind !== "ended";
@@ -62,34 +69,24 @@ export function UssdDialog({
   const metaLabel = showStreaming ? null : metaLabelFor(screen);
   const cleanStream = sanitizeForUssd(streamingText);
 
-  // A new screen always starts with an empty reply box and no highlighted row.
-  useEffect(() => {
-    setValue("");
-    setSelected(null);
-  }, [screen]);
-
   // On desktop pointers, focus the reply box when a screen asks for input.
   useEffect(() => {
     if (preview || !showInput) return;
     if (typeof window.matchMedia !== "function") return;
     if (!window.matchMedia("(pointer: fine)").matches) return;
     inputRef.current?.focus({ preventScroll: true });
-    // Only re-run when the screen identity or input visibility changes.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [screen, showInput, preview]);
 
   const select = (key: string) => {
     if (busy) return;
-    setValue(key);
-    setSelected(key);
+    setDraft({ screen, value: key, selected: key });
   };
 
   const submit = (raw: string) => {
     if (busy) return;
     const text = raw.trim();
     if (!text && !isOk) return;
-    setValue("");
-    setSelected(null);
+    setDraft({ screen, value: "", selected: null });
     onSubmit(text);
   };
 
@@ -229,8 +226,11 @@ export function UssdDialog({
                   enterKeyHint="send"
                   disabled={busy}
                   onChange={(event) => {
-                    setValue(event.target.value.slice(0, inputConfig.maxLength));
-                    setSelected(null);
+                    setDraft({
+                      screen,
+                      value: event.target.value.slice(0, inputConfig.maxLength),
+                      selected: null,
+                    });
                   }}
                   onKeyDown={(event) => {
                     if (event.key === "Enter") {

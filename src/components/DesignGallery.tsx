@@ -1,6 +1,7 @@
 "use client";
 
 import { useState, type ReactNode } from "react";
+import Link from "next/link";
 import { designTokens } from "@/lib/design-tokens";
 import {
   busyScreen,
@@ -132,10 +133,10 @@ export function DesignGallery() {
           at phone (390), tablet (820) and desktop (1440) widths.
         </p>
         <div className="qa-row">
-          <a className="btn btn-secondary btn-sm" href="/">
+          <Link className="btn btn-secondary btn-sm" href="/">
             <PhoneIcon size="sm" />
             Back to PhoneBot
-          </a>
+          </Link>
         </div>
       </header>
 

@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { hapticTick, playDtmf } from "@/lib/client/tones";
 import {
   endedScreen,
@@ -111,6 +111,46 @@ function lineId(): string {
   return `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 7)}`;
 }
 
+const MUTE_KEY = "pb_muted";
+const muteListeners = new Set<() => void>();
+let muteCache: boolean | null = null;
+
+/** Reads the saved key-tone preference once, falling back to sound on when storage is blocked. */
+function getMutedSnapshot(): boolean {
+  if (muteCache === null) {
+    try {
+      muteCache = window.localStorage.getItem(MUTE_KEY) === "1";
+    } catch {
+      muteCache = false;
+    }
+  }
+  return muteCache;
+}
+
+/** Server snapshot keeps the first client render in sync before the stored preference loads. */
+function getServerMutedSnapshot(): boolean {
+  return false;
+}
+
+/** Stores the key-tone preference and notifies every subscribed hook instance. */
+function setMutedSnapshot(next: boolean): void {
+  muteCache = next;
+  try {
+    window.localStorage.setItem(MUTE_KEY, next ? "1" : "0");
+  } catch {
+    // Storage can be unavailable in private mode; the in-memory preference still applies.
+  }
+  for (const listener of muteListeners) listener();
+}
+
+/** Subscribes to preference changes made by any PhoneBot hook instance. */
+function subscribeMuted(listener: () => void): () => void {
+  muteListeners.add(listener);
+  return () => {
+    muteListeners.delete(listener);
+  };
+}
+
 function parseFrame(frame: string): { event: string; data: unknown } | null {
   let event = "message";
   const dataLines: string[] = [];
@@ -144,7 +184,7 @@ export function useUssd(config: PublicConfig) {
   const [recents, setRecents] = useState<SessionSummary[]>([]);
   const [detail, setDetail] = useState<SessionDetail | null>(null);
   const [detailLoading, setDetailLoading] = useState(false);
-  const [muted, setMuted] = useState(false);
+  const muted = useSyncExternalStore(subscribeMuted, getMutedSnapshot, getServerMutedSnapshot);
   const mutedRef = useRef(false);
   // Start null so prerender never reads the clock; the countdown effect fills it after mount.
   const [now, setNow] = useState<number | null>(null);
@@ -173,25 +213,15 @@ export function useUssd(config: PublicConfig) {
   /* Preferences (mute)                                                */
   /* ---------------------------------------------------------------- */
 
+  // Keep the ref used by key and call callbacks aligned with the stored preference.
   useEffect(() => {
-    try {
-      const stored = window.localStorage.getItem("pb_muted") === "1";
-      mutedRef.current = stored;
-      setMuted(stored);
-    } catch {
-      // Storage can be unavailable in private mode; default to sound on.
-    }
-  }, []);
+    mutedRef.current = muted;
+  }, [muted]);
 
   const toggleMute = useCallback(() => {
     const next = !mutedRef.current;
     mutedRef.current = next;
-    setMuted(next);
-    try {
-      window.localStorage.setItem("pb_muted", next ? "1" : "0");
-    } catch {
-      // Ignore storage failures.
-    }
+    setMutedSnapshot(next);
     if (!next) {
       playDtmf("5", false);
       hapticTick(false);
@@ -224,8 +254,12 @@ export function useUssd(config: PublicConfig) {
   );
 
   useEffect(() => {
-    void loadRecents();
+    // Defer the first fetch so the mount effect itself does not trigger a synchronous state update.
+    const initial = setTimeout(() => {
+      void loadRecents();
+    }, 0);
     return () => {
+      clearTimeout(initial);
       if (recentsTimerRef.current) clearTimeout(recentsTimerRef.current);
       abortRef.current?.abort();
     };
@@ -237,9 +271,13 @@ export function useUssd(config: PublicConfig) {
 
   useEffect(() => {
     if (call.status !== "open" || call.expiresAt === null) return;
-    setNow(Date.now());
-    const id = setInterval(() => setNow(Date.now()), 250);
-    return () => clearInterval(id);
+    const tick = () => setNow(Date.now());
+    const initial = setTimeout(tick, 0);
+    const id = setInterval(tick, 250);
+    return () => {
+      clearTimeout(initial);
+      clearInterval(id);
+    };
   }, [call.status, call.expiresAt]);
 
   const msLeft =
@@ -479,7 +517,8 @@ export function useUssd(config: PublicConfig) {
           text += delta;
           updateCall({ streamingText: text });
         },
-        { delayMs: 26, signal: controller.signal },
+        // Match the server demo pace so offline streaming stays readable after the overlay minimum.
+        { delayMs: 44, signal: controller.signal },
       );
       if (controller.signal.aborted) return;
       // Let the last chunk paint as streaming before the final screen replaces it.

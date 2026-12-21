@@ -326,10 +326,8 @@ export async function submitInput(
       endedAt: ended ? now : doc.endedAt,
       endReason: exited ? "exit" : doc.endReason,
     };
-    let saved: SessionDoc = { ...doc, ...patch } as SessionDoc;
     try {
-      const updated = await store.updateSession(doc.id, (current) => ({ ...current, ...patch }));
-      if (updated) saved = updated;
+      await store.updateSession(doc.id, (current) => ({ ...current, ...patch }));
       if (result.userText) {
         await store.addMessage(messageDoc(doc, "user", result.userText, "input", null, now));
       }
@@ -585,10 +583,11 @@ async function runLlmTurn(
 
   if (config.demoMode) {
     const answer = demoAnswer(task);
+    // Slow the simulated stream a little so the live text is visible after the overlay minimum.
     text = await demoStreamText(
       answer,
       (delta) => emit({ event: "delta", data: { text: delta } }),
-      { delayMs: 24 },
+      { delayMs: 48 },
     );
   } else {
     try {

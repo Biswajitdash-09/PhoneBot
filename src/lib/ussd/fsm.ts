@@ -23,7 +23,6 @@ import {
   askPrompt,
   businessPrompt,
   businessPromptFor,
-  entertainmentPrompt,
   followupPrompt,
   quizTopicPrompt,
   shortTopic,

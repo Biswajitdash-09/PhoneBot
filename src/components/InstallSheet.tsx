@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useId, useRef, useState } from "react";
+import { useEffect, useId, useRef, useSyncExternalStore } from "react";
 import { CloseIcon, InstallIcon } from "./icons";
 
 export type InstallSheetProps = {
@@ -41,6 +41,22 @@ function detectPlatform(): Platform {
   return "desktop";
 }
 
+function getClientPlatform(): Platform {
+  try {
+    return detectPlatform();
+  } catch {
+    return "desktop";
+  }
+}
+
+function getServerPlatform(): Platform {
+  return "desktop";
+}
+
+function subscribePlatform(): () => void {
+  return () => {};
+}
+
 /** Bottom sheet with install steps; uses the native prompt when the browser offers one. */
 export function InstallSheet({
   open,
@@ -52,17 +68,8 @@ export function InstallSheet({
 }: InstallSheetProps) {
   const titleId = useId();
   const closeRef = useRef<HTMLButtonElement | null>(null);
-  const [platform, setPlatform] = useState<Platform>("desktop");
-
-  // Detect the platform after mount so server and client markup match.
-  useEffect(() => {
-    if (!open) return;
-    try {
-      setPlatform(detectPlatform());
-    } catch {
-      setPlatform("desktop");
-    }
-  }, [open]);
+  // Read the platform through an external store so hydration uses the desktop snapshot first.
+  const platform = useSyncExternalStore(subscribePlatform, getClientPlatform, getServerPlatform);
 
   // Close on Escape and move focus to the close button while the modal sheet is open.
   useEffect(() => {

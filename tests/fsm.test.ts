@@ -9,6 +9,7 @@ import {
   expireCore,
   initialCore,
   screenFits,
+  type FsmResult,
 } from "@/lib/ussd/fsm";
 import { screenLength, screenText } from "@/lib/ussd/copy";
 import { demoAnswer, demoQuiz } from "@/lib/ussd/demo";
@@ -18,6 +19,12 @@ function run(core: SessionCore, ...inputs: string[]): SessionCore {
   let next = core;
   for (const input of inputs) next = applyInput(next, input).core;
   return next;
+}
+
+/** Narrow an FSM result to its screen for assertions that expect no LLM task. */
+function screenOf(result: FsmResult): UssdScreen {
+  if (result.type !== "screen") throw new Error(`expected screen result, got ${result.type}`);
+  return result.screen;
 }
 
 const LONG =
@@ -37,7 +44,7 @@ describe("main menu", () => {
     const core = initialCore();
     const result = applyInput(core, "7");
     expect(result.type).toBe("screen");
-    expect(result.screen).toBe(core.screen);
+    expect(screenOf(result)).toBe(core.screen);
     expect(result.core).toBe(core);
   });
 
@@ -67,7 +74,7 @@ describe("ask flow", () => {
     const prompt = applyInput(initialCore(), "1");
     expect(prompt.type).toBe("screen");
     expect(prompt.core.phase).toBe("PROMPT");
-    expect(prompt.screen.input?.type).toBe("text");
+    expect(screenOf(prompt).input?.type).toBe("text");
 
     const ask = applyInput(prompt.core, "What is photosynthesis?");
     expect(ask.type).toBe("llm");
@@ -155,14 +162,15 @@ describe("learn and quiz flow", () => {
     expect(applyInput(core, "D").core).toBe(core);
     const correct = applyInput(core, quiz.answerKey.toLowerCase());
     expect(correct.core.phase).toBe("QUIZ_RESULT");
-    expect(correct.screen.kind).toBe("result");
-    expect(correct.screen.status).toBe("success");
-    expect(screenFits(correct.screen)).toBe(true);
+    const correctScreen = screenOf(correct);
+    expect(correctScreen.kind).toBe("result");
+    expect(correctScreen.status).toBe("success");
+    expect(screenFits(correctScreen)).toBe(true);
 
     const wrongKey = quiz.choices.find((choice) => choice.key !== quiz.answerKey)!.key;
-    const wrong = applyInput(core, wrongKey);
-    expect(wrong.screen.status).toBe("error");
-    expect(wrong.screen.text).toContain(quiz.choices.find((c) => c.key === quiz.answerKey)!.label);
+    const wrongScreen = screenOf(applyInput(core, wrongKey));
+    expect(wrongScreen.status).toBe("error");
+    expect(wrongScreen.text).toContain(quiz.choices.find((c) => c.key === quiz.answerKey)!.label);
 
     const followup = applyInput(correct.core, "1");
     expect(followup.core.phase).toBe("PROMPT");
@@ -234,11 +242,11 @@ describe("business and entertainment", () => {
 describe("182-character budget", () => {
   const screens: UssdScreen[] = [
     initialCore().screen,
-    applyInput(initialCore(), "1").screen,
-    applyInput(initialCore(), "2").screen,
-    applyInput(initialCore(), "3").screen,
-    applyInput(initialCore(), "4").screen,
-    applyInput(run(initialCore(), "2"), "1").screen,
+    screenOf(applyInput(initialCore(), "1")),
+    screenOf(applyInput(initialCore(), "2")),
+    screenOf(applyInput(initialCore(), "3")),
+    screenOf(applyInput(initialCore(), "4")),
+    screenOf(applyInput(run(initialCore(), "2"), "1")),
     completeQuiz(
       applyInput(run(initialCore(), "2"), "1").core as SessionCore,
       demoQuiz("space"),
