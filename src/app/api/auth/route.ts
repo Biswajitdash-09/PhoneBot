@@ -51,8 +51,8 @@ export async function POST(request: Request): Promise<Response> {
 
   try {
     const store = await getStore();
-    // An account saved only in memory would vanish, so refuse when the database is down
-    if (getConfig().mongoUri && store.kind === "memory") {
+    // An account saved only in memory would vanish, so refuse without a database when hosted
+    if ((getConfig().mongoUri || process.env.VERCEL) && store.kind === "memory") {
       return reply(503, { ok: false, error: "unavailable" });
     }
     if (body.action === "signout") {

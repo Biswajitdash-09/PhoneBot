@@ -2,18 +2,23 @@ import type { Metadata, Viewport } from "next";
 import { Host_Grotesk } from "next/font/google";
 import "./globals.css";
 import { designTokens } from "@/lib/design-tokens";
+import { SITE_DESCRIPTION, SITE_URL } from "@/lib/site";
 import { ServiceWorkerRegister } from "@/components/ServiceWorkerRegister";
 
 // Self-hosted at build time, so the content security policy needs no font host
 const hostGrotesk = Host_Grotesk({ subsets: ["latin"], variable: "--font-host" });
 
 export const metadata: Metadata = {
+  // Turns relative image and canonical paths into full links
+  metadataBase: new URL(SITE_URL),
   title: {
-    default: "PhoneBot — AI over USSD",
+    default: "PhoneBot: free AI chat in a USSD menu",
     template: "%s · PhoneBot",
   },
-  description:
-    "Free AI chat in a USSD menu, in your browser: dial a code, pick a number and get a short answer. No account needed.",
+  description: SITE_DESCRIPTION,
+  // How a shared link looks; the picture comes from opengraph-image.tsx
+  openGraph: { type: "website", siteName: "PhoneBot", locale: "en" },
+  twitter: { card: "summary_large_image" },
   applicationName: "PhoneBot",
   appleWebApp: {
     capable: true,
