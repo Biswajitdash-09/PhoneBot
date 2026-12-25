@@ -92,7 +92,8 @@ export function Dialer({
           className="call-btn"
           aria-label="Call USSD code"
           data-testid="call-button"
-          disabled={!dialed.trim() || calling}
+          disabled={!dialed.trim()}
+          aria-busy={calling || undefined}
           onClick={onCall}
         >
           <PhoneIcon size="lg" />

@@ -4,10 +4,10 @@
  */
 
 export const DEFAULT_FREE_MODELS = [
-  "openai/gpt-oss-20b:free",
-  "meta-llama/llama-3.3-70b-instruct:free",
-  "qwen/qwen3-30b-a3b:free",
-  "google/gemma-3-27b-it:free",
+  "nvidia/nemotron-3.5-super-vl:free",
+  "nvidia/nemotron-3-nano-omni-30b-a3b-reasoning:free",
+  "google/gemma-4-31b-it:free",
+  "google/gemma-4-26b-a4b-it:free",
 ];
 
 export const OPENROUTER_CHAT_URL = "https://openrouter.ai/api/v1/chat/completions";
@@ -105,12 +105,14 @@ export function getConfig(): Config {
 }
 
 /** Public subset safe to hand to client components. */
-export function getPublicConfig(): { appName: string; ussdCode: string; demoMode: boolean; sessionTtlSeconds: number } {
+export function getPublicConfig(): { appName: string; ussdCode: string; demoMode: boolean; sessionTtlSeconds: number; historyTtlDays: number } {
   const config = getConfig();
   return {
     appName: config.appName,
     ussdCode: config.ussdCode,
     demoMode: config.demoMode,
     sessionTtlSeconds: config.sessionTtlSeconds,
+    // Shown in the page copy and used to expire the browser's history copy
+    historyTtlDays: config.historyTtlDays,
   };
 }

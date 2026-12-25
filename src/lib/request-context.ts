@@ -2,6 +2,8 @@
  * Per-request identity helpers for route handlers: resolves the anonymous
  * device cookie (creating one when missing) and the hashed client IP.
  */
+import { currentUser } from "@/lib/auth";
+import type { Store } from "@/lib/db/store";
 import {
   DEVICE_COOKIE,
   deviceCookieHeader,
@@ -72,6 +74,20 @@ export function resolveRequestContext(request: Request, createIfMissing = true):
     ipHash,
     setCookie: deviceCookieHeader(deviceId, isSecureRequest(request)),
   };
+}
+
+/**
+ * Like `resolveRequestContext`, but a signed-in caller owns calls and limits by
+ * account, so history follows them across devices.
+ */
+export async function resolveIdentity(
+  request: Request,
+  store: Store,
+  createIfMissing = true,
+): Promise<RequestContext> {
+  const context = resolveRequestContext(request, createIfMissing);
+  const email = await currentUser(request, store);
+  return email ? { ...context, deviceHash: hashDevice(`user:${email}`) } : context;
 }
 
 /** Attach a freshly minted device cookie to an outgoing response. */

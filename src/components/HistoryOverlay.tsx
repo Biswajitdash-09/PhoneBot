@@ -1,6 +1,8 @@
 "use client";
 
+import { useRef } from "react";
 import { formatRelativeTime, sessionStateLabel } from "@/lib/client/format";
+import { useModalFocus } from "@/hooks/useModalFocus";
 import { useApp } from "./app-context";
 import { ArrowLeftIcon } from "./icons";
 
@@ -8,18 +10,28 @@ import { ArrowLeftIcon } from "./icons";
 export function HistoryOverlay() {
   const { ussd } = useApp();
   const { detail, detailLoading, closeDetail } = ussd;
-  if (!detail && !detailLoading) return null;
+  const open = Boolean(detail || detailLoading);
+  const backRef = useRef<HTMLButtonElement | null>(null);
+  // Trap focus inside the overlay and let Escape dismiss it, matching the documented dialog behavior.
+  const layerRef = useModalFocus<HTMLDivElement>(open, {
+    initialFocus: backRef,
+    onEscape: closeDetail,
+  });
+  if (!open) return null;
 
   return (
     <div
+      ref={layerRef}
       className="history-layer"
       role="dialog"
       aria-modal="true"
       aria-label="Call details"
+      tabIndex={-1}
       data-testid="history-overlay"
     >
       <header className="history-head">
         <button
+          ref={backRef}
           type="button"
           className="btn btn-ghost btn-sm btn-icon"
           aria-label="Back to dialer"

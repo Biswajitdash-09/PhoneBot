@@ -3,6 +3,7 @@
 import { useEffect, useId, useRef, useState, type KeyboardEvent } from "react";
 import { sanitizeForUssd } from "@/lib/ussd/text";
 import type { UssdScreen } from "@/lib/ussd/types";
+import { useModalFocus } from "@/hooks/useModalFocus";
 import { CountdownRing } from "./CountdownRing";
 import { AlertIcon, CheckIcon } from "./icons";
 
@@ -47,6 +48,8 @@ export function UssdDialog({
 }: UssdDialogProps) {
   const inputId = useId();
   const inputRef = useRef<HTMLInputElement | null>(null);
+  // Trap Tab inside the live dialog; gallery previews are static so they skip the trap.
+  const dialogRef = useModalFocus<HTMLElement>(!preview);
   // Draft reply and highlighted row are tagged with their screen, so a new screen starts empty without an effect.
   const [draft, setDraft] = useState<{ screen: UssdScreen; value: string; selected: string | null }>({
     screen,
@@ -99,10 +102,12 @@ export function UssdDialog({
 
   return (
     <section
+      ref={dialogRef}
       className="ussd-dialog"
       role="dialog"
       aria-modal="true"
       aria-label="PhoneBot USSD session"
+      tabIndex={-1}
       data-kind={screen.kind}
       data-step={screen.step}
       onKeyDown={handleKeyDown}

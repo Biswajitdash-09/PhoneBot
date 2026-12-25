@@ -10,6 +10,8 @@ type MemoryState = {
   rateLimits: Map<string, { count: number; resetAt: Date }>;
   modelHealth: Map<string, ModelHealth>;
   meta: Map<string, { value: unknown; expiresAt: Date }>;
+  users: Map<string, string>;
+  authSessions: Map<string, { email: string; expiresAt: Date }>;
 };
 
 function freshState(): MemoryState {
@@ -19,6 +21,8 @@ function freshState(): MemoryState {
     rateLimits: new Map(),
     modelHealth: new Map(),
     meta: new Map(),
+    users: new Map(),
+    authSessions: new Map(),
   };
 }
 
@@ -32,6 +36,36 @@ export class MemoryStore implements Store {
 
   async ping(): Promise<boolean> {
     return true;
+  }
+
+  async createUser(email: string, passwordHash: string): Promise<boolean> {
+    if (this.state.users.has(email)) return false;
+    this.state.users.set(email, passwordHash);
+    return true;
+  }
+
+  async getPasswordHash(email: string): Promise<string | null> {
+    return this.state.users.get(email) ?? null;
+  }
+
+  async deleteUser(email: string): Promise<void> {
+    this.state.users.delete(email);
+    for (const [tokenHash, session] of this.state.authSessions) {
+      if (session.email === email) this.state.authSessions.delete(tokenHash);
+    }
+  }
+
+  async createAuthSession(tokenHash: string, email: string, expiresAt: Date): Promise<void> {
+    this.state.authSessions.set(tokenHash, { email, expiresAt });
+  }
+
+  async getAuthSessionEmail(tokenHash: string): Promise<string | null> {
+    const session = this.state.authSessions.get(tokenHash);
+    return session && session.expiresAt.getTime() > Date.now() ? session.email : null;
+  }
+
+  async deleteAuthSession(tokenHash: string): Promise<void> {
+    this.state.authSessions.delete(tokenHash);
   }
 
   async createSession(doc: SessionDoc): Promise<void> {

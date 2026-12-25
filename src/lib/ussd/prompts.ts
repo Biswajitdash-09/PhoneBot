@@ -127,7 +127,8 @@ export function buildChatMessages(task: Exclude<LlmTask, { kind: "quiz" }>): Cha
       user = `Topic: ${task.topic}\nFollow-up question: ${task.question}\nAnswer it directly and briefly, staying on the topic.`;
       break;
     case "business":
-      user = `Business question ${task.subtopic ? SUBTOPIC_LABEL[task.subtopic] : ""}: ${task.question}\nGive one or two practical, specific suggestions.`.replace("  ", " ");
+      // The label carries its own leading space, so no stray space appears without one
+      user = `Business question${task.subtopic ? ` ${SUBTOPIC_LABEL[task.subtopic]}` : ""}: ${task.question}\nGive one or two practical, specific suggestions.`;
       break;
     case "joke":
       user = "Tell one short, clean, family-friendly joke, or a riddle with its answer at the end. Keep it under 35 words.";

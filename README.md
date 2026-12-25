@@ -8,7 +8,7 @@ PhoneBot recreates the classic USSD phone experience for the web: dial a code, p
 - **USSD menu tree** — main menu, Ask PhoneBot anything, Learn something (explanation and a structured A/B/C quiz), Business assistant and Entertainment.
 - **Streaming answers** — SSE tokens render live in the dialog after a minimum "USSD code running…" overlay. Long answers are sanitised and paginated to 182 characters per page; `1. More` serves the next buffered page without another model call.
 - **Resilient AI** — OpenRouter free `:free` models only, ordered by health with cooldowns, per-model first-token timeouts, partial-answer retention with `1. Retry` on a dropped stream, a busy screen when every model fails, and a built-in quiz bank fallback.
-- **Anonymous Recents** — an httpOnly device cookie links the last 20 calls, transcripts are kept for 30 days, and users can clear them at any time.
+- **Anonymous Recents** — an httpOnly device cookie links the last 20 calls, transcripts are kept for 30 days, a `localStorage` mirror keeps Recents and transcript replay working offline and in serverless demo mode, and users can clear them at any time.
 - **PWA** — manifest, maskable icons, a cache-first service worker for the app shell, an install sheet for iOS/Android/desktop, an update toast, and an offline demo that runs the whole menu locally.
 - **Showcase site** — responsive landing page with live transcript, menu map, features, how-it-works, Recents, FAQ and a `/design` QA gallery with every token, state and live frame.
 
@@ -46,6 +46,13 @@ To use real free models, copy `.env.example` to `.env.local` and set `OPENROUTER
 | `RATE_LIMIT_LLM_PER_DAY` | `200` | LLM turns per device per day. |
 | `RATE_LIMIT_LLM_PER_IP_PER_MINUTE` | `40` | LLM turns per IP per minute. |
 | `NEXT_PUBLIC_APP_URL` | `https://phonebot.app` | Sent as OpenRouter `HTTP-Referer`. |
+
+## Accounts
+
+- Sign up and sign in at `/account`; guests can still call without an account.
+- Accounts live in the MongoDB `users` and `auth_sessions` collections. Passwords are stored as salted scrypt hashes.
+- A signed-in user's call history follows them across devices and expires after `HISTORY_TTL_DAYS`.
+- Not built yet: password reset and email verification.
 
 ## Scripts
 
@@ -116,6 +123,7 @@ Sessions store the screen history, paginated answer buffer, model used and times
 
 The visual contract lives in `docs/design-system/` and in the live gallery at `/design`.
 
+- The page is light (cool grey, one cobalt accent, Host Grotesk) and the phone stays dark. Icons come from Lucide and the FAQ uses the Radix accordion.
 - `src/styles/tokens.css` is the only file allowed to declare raw hex, pixel or millisecond values. Components consume CSS variables or Tailwind theme utilities derived from them.
 - `src/lib/design-tokens.ts` mirrors the palette, radii and breakpoints for TypeScript and holds the contrast table.
 - `tests/tokens.test.ts` fails if raw values leak into `src/`, if the mirror drifts, or if the contrast never-list is violated.
@@ -131,6 +139,13 @@ The app targets Vercel with MongoDB Atlas.
 3. Deploy with the default Next.js preset. `maxDuration = 30` is set on the USSD route for streamed answers.
 4. Verify `GET /api/health` returns `ok: true`, `demo: false` and `db: "mongo"`.
 
+## Deploy to Vercel
+
+1. Push the repository to GitHub and import it in Vercel. The defaults detect Next.js and pnpm.
+2. Add `MONGODB_URI`, `MONGODB_DB`, `OPENROUTER_API_KEY` and `NEXT_PUBLIC_APP_URL` under Settings, Environment Variables. Enter values without quotes.
+3. In MongoDB Atlas, under Network Access, allow `0.0.0.0/0`: Vercel has no fixed IP address. Use a strong database password.
+4. Deploy, then open `/api/health`. It should report `"db":"mongo"` and `"demo":false`.
+
 ## Quality gates
 
 ```bash
@@ -141,4 +156,4 @@ pnpm build
 pnpm test:e2e
 ```
 
-End-to-end tests cover dialing and cancelling, streamed answers with `1. More` pagination and `9` back to the menu, the non-streamed quiz flow, exit and Recents history, the offline demo, mobile/tablet/desktop layout and overflow, the install sheet, API/manifest/service worker endpoints and the `/design` gallery.
+End-to-end tests cover dialing and cancelling, keyboard focus trapping in the dialog and install sheet, streamed answers with `1. More` pagination and `9` back to the menu, the non-streamed quiz flow, exit and Recents history, the offline demo with locally saved Recents, mobile/tablet/desktop layout and overflow, the install sheet, API/manifest/service worker endpoints and the `/design` gallery.

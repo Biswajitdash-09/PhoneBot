@@ -1,6 +1,14 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
+import {
+  clearLocalSessions,
+  getLocalDetail,
+  isClearPending,
+  listLocalSessions,
+  saveLocalSession,
+  setClearPending,
+} from "@/lib/client/local-history";
 import { hapticTick, playDtmf } from "@/lib/client/tones";
 import {
   endedScreen,
@@ -36,6 +44,8 @@ export type PublicConfig = {
   ussdCode: string;
   demoMode: boolean;
   sessionTtlSeconds: number;
+  // Days a saved call is kept, so the browser copy expires with the server copy
+  historyTtlDays: number;
 };
 
 export type CallStatus = "idle" | "dialing" | "open";
@@ -171,6 +181,73 @@ function isTerminalState(state: Phase | null): boolean {
   return state === "EXPIRED" || state === "ENDED";
 }
 
+/** Tells the server to end a session; best effort because the session also expires on its own. */
+function endServerSession(sessionId: string): void {
+  void fetch("/api/ussd", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ action: "cancel", sessionId }),
+    keepalive: true,
+  }).catch(() => undefined);
+}
+
+/** Deletes this device's server history and reports whether the server confirmed it. */
+async function deleteServerHistory(): Promise<boolean> {
+  try {
+    const response = await fetch("/api/sessions", { method: "DELETE" });
+    return response.ok;
+  } catch {
+    return false;
+  }
+}
+
+/** Derives a call title from the first non-numeric user line, matching the server rule. */
+function localTitle(lines: TranscriptLine[]): string {
+  const first = lines.find((line) => line.role === "user" && !/^\d+$/.test(line.text.trim()));
+  return first ? truncateWords(first.text.trim(), 48) : "New call";
+}
+
+/** Builds the local Recents record for a closing call so history survives offline and demo mode. */
+function buildLocalDetail(
+  current: CallState,
+  lines: TranscriptLine[],
+  demoMode: boolean,
+  screen: UssdScreen,
+): SessionDetail {
+  const now = Date.now();
+  const createdAt = lines[0]?.at ?? now;
+  const expired = current.expired || screen.kind === "expired";
+  const lastAnswer = [...lines]
+    .reverse()
+    .find((line) => line.role === "bot" && line.kind !== "ended");
+  const preview = (lastAnswer?.text ?? screenText(screen)).replace(/\s+/g, " ").trim().slice(0, 120);
+  const id =
+    current.sessionId ?? `local-${createdAt.toString(36)}-${Math.random().toString(36).slice(2, 7)}`;
+  return {
+    session: {
+      id,
+      title: localTitle(lines),
+      preview,
+      createdAt: new Date(createdAt).toISOString(),
+      endedAt: new Date(now).toISOString(),
+      endReason: expired ? "expired" : screen.step === "ended" ? "exit" : "cancel",
+      state: expired ? "EXPIRED" : "ENDED",
+      expired,
+      demo: current.demo || current.offline || current.networkDown || demoMode,
+      model: current.model,
+    },
+    messages: lines.map((line) => ({
+      id: line.id,
+      role: line.role,
+      text: line.text,
+      kind: line.kind,
+      createdAt: new Date(line.at).toISOString(),
+    })),
+    screen,
+    expiresAt: new Date(current.expiresAt ?? now).toISOString(),
+  };
+}
+
 /**
  * Client-side controller for one PhoneBot "call": dialer input, USSD dialog
  * state, SSE streaming, the 60-second session window, offline demo mode and
@@ -181,6 +258,8 @@ export function useUssd(config: PublicConfig) {
   const callRef = useRef<CallState>(INITIAL_CALL);
   const [dialed, setDialedState] = useState(config.ussdCode);
   const [liveLines, setLiveLines] = useState<TranscriptLine[]>([]);
+  // Mirror live lines in a ref so closing callbacks can save the transcript without stale closures.
+  const liveLinesRef = useRef<TranscriptLine[]>([]);
   const [recents, setRecents] = useState<SessionSummary[]>([]);
   const [detail, setDetail] = useState<SessionDetail | null>(null);
   const [detailLoading, setDetailLoading] = useState(false);
@@ -206,7 +285,9 @@ export function useUssd(config: PublicConfig) {
 
   const pushLine = useCallback((role: "user" | "bot", text: string, kind: string) => {
     const line: TranscriptLine = { id: lineId(), role, text, kind, at: Date.now() };
-    setLiveLines((previous) => [...previous.slice(-(MAX_LINES - 1)), line]);
+    const next = [...liveLinesRef.current.slice(-(MAX_LINES - 1)), line];
+    liveLinesRef.current = next;
+    setLiveLines(next);
   }, []);
 
   /* ---------------------------------------------------------------- */
@@ -233,15 +314,37 @@ export function useUssd(config: PublicConfig) {
   /* ---------------------------------------------------------------- */
 
   const loadRecents = useCallback(async () => {
+    const local = listLocalSessions(config.historyTtlDays);
+    // A clear that failed earlier is retried first, so deleted server calls never reappear
+    if (isClearPending()) {
+      if (!(await deleteServerHistory())) {
+        setRecents(local);
+        return;
+      }
+      setClearPending(false);
+    }
     try {
       const response = await fetch("/api/sessions", { cache: "no-store" });
-      if (!response.ok) return;
+      if (!response.ok) {
+        setRecents(local);
+        return;
+      }
       const data = (await response.json()) as { ok: boolean; sessions?: SessionSummary[] };
-      if (data.ok && Array.isArray(data.sessions)) setRecents(data.sessions);
+      if (data.ok && Array.isArray(data.sessions)) {
+        // Server sessions win on id collisions; local-only calls fill in offline and serverless demo history.
+        const serverIds = new Set(data.sessions.map((session) => session.id));
+        const merged = [...data.sessions, ...local.filter((session) => !serverIds.has(session.id))]
+          .sort((a, b) => Date.parse(b.createdAt) - Date.parse(a.createdAt))
+          .slice(0, 20);
+        setRecents(merged);
+      } else {
+        setRecents(local);
+      }
     } catch {
-      // Offline or server unavailable: keep whatever list we already have.
+      // Offline or server unavailable: fall back to the locally saved calls for this device.
+      setRecents(local);
     }
-  }, []);
+  }, [config.historyTtlDays]);
 
   const scheduleRecents = useCallback(
     (delay = 350) => {
@@ -310,15 +413,31 @@ export function useUssd(config: PublicConfig) {
   /* Call lifecycle                                                    */
   /* ---------------------------------------------------------------- */
 
+  // Numbers each history request so a slow or dismissed one cannot reopen the overlay
+  const detailRequestRef = useRef(0);
+  const closeDetail = useCallback(() => {
+    detailRequestRef.current += 1;
+    setDetail(null);
+    setDetailLoading(false);
+  }, []);
+
   const closeCall = useCallback(() => {
+    const current = callRef.current;
+    const lines = liveLinesRef.current;
+    // Mirror the closing call into local history so Recents works offline and without a database.
+    if (lines.length > 0 && current.screen) {
+      saveLocalSession(
+        buildLocalDetail(current, lines, config.demoMode, current.screen),
+        config.historyTtlDays,
+      );
+    }
     abortRef.current?.abort();
     abortRef.current = null;
     coreRef.current = null;
     retryRef.current = null;
     updateCall(IDLE_PATCH);
-    setDetail(null);
-    setDetailLoading(false);
-  }, [updateCall]);
+    closeDetail();
+  }, [closeDetail, config.demoMode, config.historyTtlDays, updateCall]);
 
   const startOfflineDemo = useCallback(() => {
     const core = initialCore();
@@ -345,11 +464,12 @@ export function useUssd(config: PublicConfig) {
   const dial = useCallback(async () => {
     if (callRef.current.status !== "idle") return;
     const code = dialed.trim() || config.ussdCode;
-    setDetail(null);
+    closeDetail();
     abortRef.current?.abort();
     abortRef.current = null;
     retryRef.current = null;
     coreRef.current = null;
+    liveLinesRef.current = [];
     setLiveLines([]);
     const startedAt = Date.now();
     updateCall({
@@ -415,7 +535,8 @@ export function useUssd(config: PublicConfig) {
         expiresAt: null,
         demo: data.demo,
         offline: false,
-        networkDown: false,
+        // An error with no screen shows the offline one, whose "1" only works when marked network-down
+        networkDown: !data.screen,
       });
       if (data.screen) pushLine("bot", screenText(data.screen), data.screen.kind);
     } catch {
@@ -427,26 +548,33 @@ export function useUssd(config: PublicConfig) {
         offline: false,
       });
     }
-  }, [config.demoMode, config.sessionTtlSeconds, config.ussdCode, dialed, pushLine, scheduleRecents, updateCall]);
+  }, [
+    closeDetail,
+    config.demoMode,
+    config.sessionTtlSeconds,
+    config.ussdCode,
+    dialed,
+    pushLine,
+    scheduleRecents,
+    updateCall,
+  ]);
 
   const cancel = useCallback(() => {
     const current = callRef.current;
-    if (current.sessionId && !current.offline) {
-      void fetch("/api/ussd", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ action: "cancel", sessionId: current.sessionId }),
-        keepalive: true,
-      }).catch(() => undefined);
-      scheduleRecents(700);
-    }
+    const hadServerSession = Boolean(current.sessionId && !current.offline);
+    const hadLines = liveLinesRef.current.length > 0;
+    // Offline calls have no server session to end
+    if (hadServerSession && current.sessionId) endServerSession(current.sessionId);
     closeCall();
+    // Refresh Recents for both server sessions and locally mirrored calls.
+    if (hadServerSession || hadLines) scheduleRecents(hadServerSession ? 700 : 0);
   }, [closeCall, scheduleRecents]);
 
   const ok = useCallback(() => {
     const hadSession = Boolean(callRef.current.sessionId);
+    const hadLines = liveLinesRef.current.length > 0;
     closeCall();
-    if (hadSession) scheduleRecents(500);
+    if (hadSession || hadLines) scheduleRecents(hadSession ? 500 : 0);
   }, [closeCall, scheduleRecents]);
 
   /* ---------------------------------------------------------------- */
@@ -591,13 +719,7 @@ export function useUssd(config: PublicConfig) {
 
       // OK closes the call when nothing is selected or typed.
       if (!input) {
-        if (current.screen?.action === "ok") {
-          if (current.offline || current.networkDown || current.expired) {
-            closeCall();
-          } else {
-            ok();
-          }
-        }
+        if (current.screen?.action === "ok") ok();
         return;
       }
 
@@ -623,12 +745,8 @@ export function useUssd(config: PublicConfig) {
           streamingText: "",
         });
         if (current.sessionId) {
-          void fetch("/api/ussd", {
-            method: "POST",
-            headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({ action: "cancel", sessionId: current.sessionId }),
-            keepalive: true,
-          }).catch(() => undefined);
+          // Close the expired session on the server so Recents shows it as finished
+          endServerSession(current.sessionId);
           scheduleRecents(600);
         }
         return;
@@ -754,9 +872,15 @@ export function useUssd(config: PublicConfig) {
           return;
         }
 
-        const data = (await response.json()) as UssdJsonResponse;
+        // A server error may not be JSON; that is a failed turn, not a lost network
+        const data = (await response.json().catch(() => null)) as UssdJsonResponse | null;
         await waitForOverlay();
         if (controller.signal.aborted) return;
+        // Without a screen there is nothing to show, so offer a retry
+        if (!data?.screen) {
+          showDropped("", outgoing);
+          return;
+        }
         if (data.busy) {
           // Server is still finishing a retried turn: keep the local screen.
           updateCall({ pending: false, screen: previousScreen });
@@ -796,7 +920,7 @@ export function useUssd(config: PublicConfig) {
         pushLine("bot", screenText(offline), "error");
       }
     },
-    [closeCall, ok, pushLine, scheduleRecents, sendOffline, showDropped, startOfflineDemo, updateCall],
+    [ok, pushLine, scheduleRecents, sendOffline, showDropped, startOfflineDemo, updateCall],
   );
 
   /* ---------------------------------------------------------------- */
@@ -804,32 +928,45 @@ export function useUssd(config: PublicConfig) {
   /* ---------------------------------------------------------------- */
 
   const openSession = useCallback(async (id: string) => {
+    const request = ++detailRequestRef.current;
     setDetail(null);
     setDetailLoading(true);
+    const local = getLocalDetail(id, config.historyTtlDays);
+    // Offline-demo calls only exist locally, so open them without a pointless server round-trip.
+    if (id.startsWith("local-") && local) {
+      setDetail(local);
+      setDetailLoading(false);
+      return;
+    }
     try {
       const response = await fetch(`/api/sessions/${id}`, { cache: "no-store" });
       if (response.ok) {
         const data = (await response.json()) as { ok: boolean } & SessionDetail;
-        if (data.ok) setDetail(data);
+        // Drop a reply the user has since closed or replaced with another call
+        if (request !== detailRequestRef.current) return;
+        if (data.ok) {
+          setDetail(data);
+          setDetailLoading(false);
+          return;
+        }
       }
     } catch {
-      // Offline: leave the overlay closed.
+      // Offline: fall through to the locally mirrored copy.
     }
+    if (request !== detailRequestRef.current) return;
+    // Serverless demo stores are ephemeral and offline calls have no server copy, so use local history.
+    if (local) setDetail(local);
     setDetailLoading(false);
-  }, []);
-
-  const closeDetail = useCallback(() => {
-    setDetail(null);
-    setDetailLoading(false);
-  }, []);
+  }, [config.historyTtlDays]);
 
   const clearRecents = useCallback(async () => {
-    try {
-      const response = await fetch("/api/sessions", { method: "DELETE" });
-      if (response.ok) setRecents([]);
-    } catch {
-      // Offline: nothing to clear on the server.
-    }
+    // A refresh already queued would bring the old list back
+    if (recentsTimerRef.current) clearTimeout(recentsTimerRef.current);
+    clearLocalSessions();
+    setRecents([]);
+    // Remember the clear until the server confirms it, so an offline clear still happens later
+    setClearPending(true);
+    if (await deleteServerHistory()) setClearPending(false);
   }, []);
 
   const activeMenu = call.screen?.menu ?? null;

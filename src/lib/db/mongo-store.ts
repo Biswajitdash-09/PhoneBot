@@ -62,6 +62,7 @@ export class MongoStore implements Store {
             this.messages.createIndex({ sessionId: 1, createdAt: 1 }),
             this.rateLimits.createIndex({ purgeAt: 1 }, { expireAfterSeconds: 0 }),
             this.metaCollection.createIndex({ expiresAt: 1 }, { expireAfterSeconds: 0 }),
+            this.authSessions.createIndex({ purgeAt: 1 }, { expireAfterSeconds: 0 }),
           ]);
         } catch (error) {
           console.warn("[phonebot] index creation skipped:", (error as Error).message);
@@ -69,6 +70,49 @@ export class MongoStore implements Store {
       })();
     }
     return this.indexesReady;
+  }
+
+  // The email is the _id, so MongoDB itself rejects a duplicate account
+  private get users() {
+    return this.db.collection<{ _id: string; passwordHash: string; createdAt: Date }>("users");
+  }
+
+  private get authSessions() {
+    return this.db.collection<{ _id: string; email: string; purgeAt: Date }>("auth_sessions");
+  }
+
+  async createUser(email: string, passwordHash: string): Promise<boolean> {
+    try {
+      await this.users.insertOne({ _id: email, passwordHash, createdAt: new Date() });
+      return true;
+    } catch (error) {
+      // 11000 is MongoDB's duplicate key error
+      if ((error as { code?: number }).code === 11000) return false;
+      throw error;
+    }
+  }
+
+  async getPasswordHash(email: string): Promise<string | null> {
+    return (await this.users.findOne({ _id: email }))?.passwordHash ?? null;
+  }
+
+  async deleteUser(email: string): Promise<void> {
+    await this.authSessions.deleteMany({ email });
+    await this.users.deleteOne({ _id: email });
+  }
+
+  async createAuthSession(tokenHash: string, email: string, expiresAt: Date): Promise<void> {
+    await this.ensureIndexes();
+    await this.authSessions.insertOne({ _id: tokenHash, email, purgeAt: expiresAt });
+  }
+
+  async getAuthSessionEmail(tokenHash: string): Promise<string | null> {
+    const record = await this.authSessions.findOne({ _id: tokenHash, purgeAt: { $gt: new Date() } });
+    return record?.email ?? null;
+  }
+
+  async deleteAuthSession(tokenHash: string): Promise<void> {
+    await this.authSessions.deleteOne({ _id: tokenHash });
   }
 
   async ping(): Promise<boolean> {

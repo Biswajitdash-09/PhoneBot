@@ -17,7 +17,6 @@ import {
   LiveSection,
   RecentsSection,
 } from "./sections";
-import { Sidebar } from "./Sidebar";
 import { StageSide } from "./StageSide";
 import { TopBar } from "./TopBar";
 import { UpdateToast } from "./UpdateToast";
@@ -47,7 +46,14 @@ export function PhoneBotApp({ config }: { config: PublicConfig }) {
     async (steps: string[]) => {
       document.getElementById("phone")?.scrollIntoView({ behavior: "smooth", block: "start" });
       const current = ussd.call;
-      if (current.status === "idle") {
+      // A finished, expired or failed call takes no more input, so close it and dial afresh
+      const finished =
+        current.status === "open" &&
+        (current.screen?.action === "ok" ||
+          current.expired ||
+          (current.expiresAt !== null && Date.now() >= current.expiresAt));
+      if (finished) ussd.ok();
+      if (finished || current.status === "idle") {
         await ussd.dial();
       } else if (current.screen?.step !== "main") {
         await ussd.send("9");
@@ -92,7 +98,6 @@ export function PhoneBotApp({ config }: { config: PublicConfig }) {
         </a>
         <TopBar />
         <div className="app-layout">
-          <Sidebar />
           <PhoneFrame />
           <StageSide />
           <main className="content" id="main">

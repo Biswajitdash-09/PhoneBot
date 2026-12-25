@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useId, useRef, useSyncExternalStore } from "react";
+import { useModalFocus } from "@/hooks/useModalFocus";
 import { CloseIcon, InstallIcon } from "./icons";
 
 export type InstallSheetProps = {
@@ -71,26 +72,33 @@ export function InstallSheet({
   // Read the platform through an external store so hydration uses the desktop snapshot first.
   const platform = useSyncExternalStore(subscribePlatform, getClientPlatform, getServerPlatform);
 
-  // Close on Escape and move focus to the close button while the modal sheet is open.
+  // Trap focus, close on Escape and restore focus to the trigger while the modal sheet is open.
+  const sheetRef = useModalFocus<HTMLDivElement>(open && !inline, {
+    initialFocus: closeRef,
+    onEscape: onClose,
+  });
+
+  // Lock body scroll while the modal sheet is open.
   useEffect(() => {
     if (!open || inline) return;
-    const onKey = (event: KeyboardEvent) => {
-      if (event.key === "Escape") onClose();
-    };
-    window.addEventListener("keydown", onKey);
-    closeRef.current?.focus({ preventScroll: true });
     const previousOverflow = document.body.style.overflow;
     document.body.style.overflow = "hidden";
     return () => {
-      window.removeEventListener("keydown", onKey);
       document.body.style.overflow = previousOverflow;
     };
-  }, [open, onClose, inline]);
+  }, [open, inline]);
 
   if (!open) return null;
 
   const card = (
-    <div className="sheet" role="dialog" aria-modal={inline ? undefined : true} aria-labelledby={titleId}>
+    <div
+      ref={sheetRef}
+      className="sheet"
+      role="dialog"
+      aria-modal={inline ? undefined : true}
+      aria-labelledby={titleId}
+      tabIndex={-1}
+    >
       <div className="sheet-head">
         <h2 className="sheet-title" id={titleId}>
           {installed ? "PhoneBot is installed" : "Install PhoneBot"}

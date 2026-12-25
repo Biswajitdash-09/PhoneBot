@@ -2,7 +2,7 @@
 @import "../styles/tokens.css";
 @import "../styles/components.css";
 
-/* Base element defaults: dark canvas, system stack, focus ring everywhere. */
+/* Base element defaults: light canvas, Host Grotesk, focus ring everywhere. */
 *,
 *::before,
 *::after {
@@ -10,7 +10,7 @@
 }
 
 html {
-  color-scheme: dark;
+  color-scheme: light;
   scroll-behavior: smooth;
   scroll-padding-top: calc(var(--topbar-height) + var(--space-8));
   -webkit-text-size-adjust: 100%;

@@ -1,30 +1,31 @@
 /*
  * PhoneBot design tokens — single source of truth for every visual value.
- * Primitives are taken verbatim from the MotionSites reference; extensions are
- * the documented, approved additions. No other file may define raw hex/px/ms.
+ * A light page around a dark phone; the phone's overrides are at the end.
+ * No other file may define raw hex/px/ms.
  */
 @theme static {
-  /* Palette primitives (locked) */
-  --color-primary: #1a40ff;
-  --color-accent: #9a5cf0;
-  --color-ink-inverse: #f5f5f5;
+  /* Light page palette: cool paper, near-black ink, one cobalt accent */
+  --color-primary: #1f2de6;
+  --color-accent: #1f2de6;
+  /* Name kept from the dark theme: this is the main text colour of the current surface */
+  --color-ink-inverse: #0b0c0e;
   --color-white: #ffffff;
-  --color-muted: #ababab;
-  --color-border: #303030;
-
-  /* Approved extensions derived from the palette */
-  --color-bg: #000000;
-  --color-surface-1: color-mix(in srgb, #303030 45%, #000000);
-  --color-surface-2: #303030;
+  --color-muted: #424859;
+  --color-border: #d3d7e0;
+  --color-bg: #eef0f3;
+  --color-surface-1: #ffffff;
+  --color-surface-2: #e2e5ea;
   --color-overlay: rgba(0, 0, 0, 0.65);
-  --color-ring-subtle: rgba(255, 255, 255, 0.1);
-  --color-ring-strong: rgba(255, 255, 255, 0.25);
-  --color-focus-ring: #f5f5f5;
+  --color-ring-subtle: rgba(11, 12, 14, 0.08);
+  --color-ring-strong: rgba(11, 12, 14, 0.24);
+  --color-focus-ring: #1f2de6;
   --state-disabled-opacity: 0.45;
 
-  /* Type: single system stack, ref scale 11/13/16 + approved display steps */
-  --font-sans: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto,
-    "Helvetica Neue", Arial, sans-serif;
+  /* Type: Host Grotesk for everything, loaded by the root layout */
+  --font-sans: var(--font-host), system-ui, sans-serif;
+  /* Fluid display steps so headlines scale with the screen instead of jumping */
+  --text-display: clamp(40px, 5.2vw, 68px);
+  --text-section: clamp(28px, 3vw, 40px);
   --text-xs: 11px;
   --text-xs--line-height: 16.5px;
   --text-sm: 13px;
@@ -66,18 +67,11 @@
   --radius-pill: 9999px;
   --radius-device: 48px;
 
-  /* Elevation (verbatim from ref) */
-  --shadow-sm: rgba(0, 0, 0, 0) 0px 0px 0px 0px, rgba(0, 0, 0, 0) 0px 0px 0px 0px,
-    rgba(0, 0, 0, 0) 0px 0px 0px 0px, rgba(0, 0, 0, 0) 0px 0px 0px 0px,
-    rgba(255, 255, 255, 0.1) 0px 0px 0px 1px inset;
-  --shadow-md: rgba(0, 0, 0, 0) 0px 0px 0px 0px, rgba(0, 0, 0, 0) 0px 0px 0px 0px,
-    rgba(0, 0, 0, 0) 0px 0px 0px 0px, rgba(0, 0, 0, 0) 0px 0px 0px 0px,
-    rgba(255, 255, 255, 0.25) 0px 0px 0px 1px inset;
-  --shadow-lg: rgba(0, 0, 0, 0) 0px 0px 0px 0px, rgba(0, 0, 0, 0) 0px 0px 0px 0px,
-    rgba(0, 0, 0, 0) 0px 0px 0px 0px, rgba(0, 0, 0, 0) 0px 0px 0px 0px,
-    rgba(0, 0, 0, 0.1) 0px 10px 15px -3px, rgba(0, 0, 0, 0.1) 0px 4px 6px -4px;
-  --shadow-xl: rgba(181, 123, 255, 0.45) 0px 1px 0px 0px inset,
-    rgba(0, 0, 0, 0.35) 0px -8px 24px 0px;
+  /* Elevation: hairline rings for cards, one soft drop for the device */
+  --shadow-sm: 0 0 0 1px var(--color-ring-subtle) inset;
+  --shadow-md: 0 0 0 1px var(--color-ring-strong) inset;
+  --shadow-lg: 0 24px 48px -16px rgba(11, 12, 14, 0.32);
+  --shadow-xl: 0 -8px 24px rgba(0, 0, 0, 0.35);
 
   /* Motion (ref cubic-bezier; extraction artifacts ignored) */
   --ease-standard: cubic-bezier(0.4, 0, 0.2, 1);
@@ -88,6 +82,7 @@
   /* Minimum time the "USSD code running…" overlay stays visible */
   --duration-min-overlay: 400ms;
   --duration-toast: 4000ms;
+  --duration-enter: 600ms;
 
   /* Layout breakpoints: mobile <= 640, tablet 641-1023, desktop >= 1024 */
   --breakpoint-tab: 641px;
@@ -136,6 +131,8 @@
   --sheet-width: 360px;
   --toast-width: 340px;
   --content-max-width: 760px;
+  --hero-list-width: 560px;
+  --sample-stage-height: 260px;
   --page-max-width: 1480px;
   --dialog-max-width: 328px;
   --dialog-max-height: 62%;
@@ -170,4 +167,26 @@
   --qa-frame-1440: 1440px;
   --qa-frame-height: 900px;
   --qa-frame-height-mobile: 844px;
+}
+
+/* The phone and its SIM dialog stay dark on the light page, like the real device */
+.phone-frame,
+.ussd-dialog {
+  --color-ink-inverse: #f5f5f5;
+  --color-muted: #ababab;
+  --color-border: #303030;
+  --color-bg: #000000;
+  --color-surface-1: #161616;
+  --color-surface-2: #303030;
+  --color-accent: #8ea2ff;
+  --color-focus-ring: #f5f5f5;
+  --color-ring-subtle: rgba(255, 255, 255, 0.1);
+  --color-ring-strong: rgba(255, 255, 255, 0.25);
+  --shadow-sm: 0 0 0 1px var(--color-ring-subtle) inset;
+  --shadow-md: 0 0 0 1px var(--color-ring-strong) inset;
+}
+
+/* Text inherits from the body, so the dark device has to restate its own colour */
+.phone-frame {
+  color: var(--color-ink-inverse);
 }

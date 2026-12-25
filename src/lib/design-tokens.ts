@@ -5,17 +5,25 @@
  */
 export const designTokens = {
   color: {
-    primary: "#1a40ff",
-    accent: "#9a5cf0",
-    inkInverse: "#f5f5f5",
+    primary: "#1f2de6",
+    accent: "#1f2de6",
+    inkInverse: "#0b0c0e",
     white: "#ffffff",
-    muted: "#ababab",
-    border: "#303030",
-    bg: "#000000",
-    focusRing: "#f5f5f5",
+    muted: "#424859",
+    border: "#d3d7e0",
+    bg: "#eef0f3",
+    focusRing: "#1f2de6",
+  },
+  // The phone keeps its own dark values inside the light page
+  device: {
+    deviceBg: "#000000",
+    deviceInk: "#f5f5f5",
+    deviceMuted: "#ababab",
+    deviceAccent: "#8ea2ff",
+    deviceBorder: "#303030",
   },
   font: {
-    sans: '-apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif',
+    sans: 'var(--font-host), system-ui, sans-serif',
   },
   radius: {
     md: 5,
@@ -30,18 +38,16 @@ export const designTokens = {
   },
 } as const;
 
-/** Pairwise contrast ratios locked by the plan; the never-list must stay below its floor. */
+/** Text and control pairs in use; `tokens.test.ts` measures each and holds it to its floor. */
 export const contrastPairs = [
-  { fg: "white", bg: "primary", ratio: 6.52, min: 4.5, name: "Primary button label" },
-  { fg: "border", bg: "inkInverse", ratio: 12.1, min: 7, name: "USSD ink on dialog" },
-  { fg: "primary", bg: "inkInverse", ratio: 5.98, min: 4.5, name: "SEND on dialog" },
-  { fg: "inkInverse", bg: "bg", ratio: 19.3, min: 7, name: "Strong text on canvas" },
-  { fg: "muted", bg: "bg", ratio: 9.14, min: 7, name: "Muted text on canvas" },
-  { fg: "muted", bg: "border", ratio: 5.74, min: 4.5, name: "Muted text on raised surface" },
-  { fg: "accent", bg: "bg", ratio: 5.16, min: 4.5, name: "Accent emphasis on canvas" },
-  { fg: "primary", bg: "bg", ratio: 3.22, min: 3, max: 4.5, name: "Primary large text/UI on canvas only" },
-  { fg: "accent", bg: "border", ratio: 3.24, min: 3, max: 4.5, name: "Accent UI on raised surface only" },
-  { fg: "accent", bg: "inkInverse", ratio: 3.73, min: 3, max: 4.5, name: "Caret on dialog (non-text)" },
-  { fg: "white", bg: "accent", ratio: 4.07, max: 4.5, name: "Never: white on accent" },
-  { fg: "muted", bg: "inkInverse", ratio: 2.11, max: 3, name: "Never: muted on dialog" },
+  { fg: "white", bg: "primary", ratio: 8.15, min: 4.5, name: "Primary button label" },
+  { fg: "inkInverse", bg: "bg", ratio: 17.14, min: 7, name: "Text on the page" },
+  { fg: "muted", bg: "bg", ratio: 7.99, min: 7, name: "Muted text on the page" },
+  { fg: "muted", bg: "white", ratio: 9.12, min: 7, name: "Muted text on a card" },
+  { fg: "primary", bg: "bg", ratio: 7.14, min: 4.5, name: "Cobalt text on the page" },
+  { fg: "deviceInk", bg: "deviceBg", ratio: 19.26, min: 7, name: "Text on the phone" },
+  { fg: "deviceMuted", bg: "deviceBg", ratio: 9.14, min: 7, name: "Muted text on the phone" },
+  { fg: "deviceAccent", bg: "deviceBg", ratio: 8.76, min: 4.5, name: "Accent on the phone" },
+  { fg: "deviceBorder", bg: "deviceInk", ratio: 12.11, min: 7, name: "USSD ink on dialog" },
+  { fg: "primary", bg: "deviceInk", ratio: 7.48, min: 4.5, name: "SEND on dialog" },
 ] as const;

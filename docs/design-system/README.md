@@ -16,29 +16,22 @@ Every change to a visual value starts in `tokens.css`, then flows to components.
 
 ## Palette
 
-| Token | Value | Role |
-| --- | --- | --- |
-| `--color-primary` | `#1a40ff` | Call button, primary actions, SEND label, focus emphasis on the dialog. |
-| `--color-accent` | `#9a5cf0` | Brand highlights, large display text on black, dialog caret, active badges. |
-| `--color-ink-inverse` | `#f5f5f5` | Primary text on black, dialog background. |
-| `--color-white` | `#ffffff` | Text and icons on primary blue only. |
-| `--color-muted` | `#ababab` | Secondary text on black and raised surfaces. |
-| `--color-border` | `#303030` | Borders, raised surfaces, USSD ink on the light dialog. |
-| `--color-bg` | `#000000` | Canvas. |
-| `--color-surface-1` | 45% border mixed into black | Cards and panels. |
-| `--color-surface-2` | `#303030` | Raised controls and hover fills. |
-| `--color-overlay` | black at 65% | Dialog and sheet backdrops. |
-| `--color-focus-ring` | `#f5f5f5` | Keyboard focus ring. |
+| Token | Page | Phone | Role |
+| --- | --- | --- | --- |
+| `--color-primary` | `#1f2de6` | `#1f2de6` | Call button, primary actions, SEND label. |
+| `--color-accent` | `#1f2de6` | `#8ea2ff` | Badges and live dots. |
+| `--color-ink-inverse` | `#0b0c0e` | `#f5f5f5` | Main text; on the phone also the dialog background. |
+| `--color-white` | `#ffffff` | `#ffffff` | Text and icons on primary only. |
+| `--color-muted` | `#424859` | `#ababab` | Secondary text. |
+| `--color-border` | `#d3d7e0` | `#303030` | Hairlines; on the phone also the USSD ink. |
+| `--color-bg` | `#eef0f3` | `#000000` | Canvas. |
+| `--color-surface-1` | `#ffffff` | `#161616` | Cards and panels. |
 
-### Contrast never-list
+The page is light and the phone stays dark. The overrides live in one `.phone-frame, .ussd-dialog` block in `tokens.css`.
 
-These pairs are forbidden as text or meaningful UI and are enforced by `tests/tokens.test.ts`:
+### Contrast
 
-- Never put muted `#ababab` or accent `#9a5cf0` text on the light dialog `#f5f5f5`.
-- Never put primary `#1a40ff` text on black below large display sizes; use it for large text or UI accents only.
-- Never put white text on accent purple.
-- Never put primary blue on `#303030`.
-- Never use a colour outside the palette and approved extensions.
+Every pair in `contrastPairs` is measured by `tests/tokens.test.ts`. Text pairs must reach 4.5:1.
 
 Feedback never relies on colour. Correct and incorrect quiz results use copy, an icon and font weight; the meta label reads "Correct" or "Not quite".
 

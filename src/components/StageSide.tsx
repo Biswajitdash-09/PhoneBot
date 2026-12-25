@@ -10,7 +10,6 @@ export function StageSide() {
   return (
     <aside className="stage-side" aria-label="Live call panel">
       <div className="stage-side-head">
-        <p className="eyebrow">Live call</p>
         <h2 className="stage-side-title">Watch the USSD session</h2>
         <p className="stage-side-lead">
           Every screen, streamed word and menu step appears here while you use the phone.

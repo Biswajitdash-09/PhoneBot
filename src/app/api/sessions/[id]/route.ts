@@ -4,7 +4,7 @@
  */
 import { getConfig } from "@/lib/config";
 import { getStore } from "@/lib/db";
-import { resolveRequestContext } from "@/lib/request-context";
+import { resolveIdentity } from "@/lib/request-context";
 import { getSessionDetail } from "@/lib/ussd/engine";
 
 const NO_STORE = { "Cache-Control": "no-store" };
@@ -16,7 +16,7 @@ export async function GET(
   const { id } = await routeCtx.params;
   const config = getConfig();
   const store = await getStore();
-  const reqCtx = resolveRequestContext(request, false);
+  const reqCtx = await resolveIdentity(request, store, false);
   try {
     const detail = await getSessionDetail(store, config, reqCtx, id);
     if (!detail) {

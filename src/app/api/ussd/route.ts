@@ -8,7 +8,7 @@ import { after } from "next/server";
 import { z } from "zod";
 import { getConfig } from "@/lib/config";
 import { getStore } from "@/lib/db";
-import { resolveRequestContext, withDeviceCookie } from "@/lib/request-context";
+import { resolveIdentity, withDeviceCookie } from "@/lib/request-context";
 import {
   cancelSession,
   dialSession,
@@ -73,7 +73,7 @@ export async function POST(request: Request): Promise<Response> {
   const config = getConfig();
   const store = await getStore();
   const payload = parsed.data;
-  const reqCtx = resolveRequestContext(request, payload.action === "dial");
+  const reqCtx = await resolveIdentity(request, store, payload.action === "dial");
 
   try {
     if (payload.action === "dial") {

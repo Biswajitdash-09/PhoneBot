@@ -1,7 +1,11 @@
 import type { Metadata, Viewport } from "next";
+import { Host_Grotesk } from "next/font/google";
 import "./globals.css";
 import { designTokens } from "@/lib/design-tokens";
 import { ServiceWorkerRegister } from "@/components/ServiceWorkerRegister";
+
+// Self-hosted at build time, so the content security policy needs no font host
+const hostGrotesk = Host_Grotesk({ subsets: ["latin"], variable: "--font-host" });
 
 export const metadata: Metadata = {
   title: {
@@ -9,12 +13,12 @@ export const metadata: Metadata = {
     template: "%s · PhoneBot",
   },
   description:
-    "PhoneBot brings free AI to any phone over USSD: ask questions, learn something, get business help and have fun without an app or data plan.",
+    "Free AI chat in a USSD menu, in your browser: dial a code, pick a number and get a short answer. No account needed.",
   applicationName: "PhoneBot",
   appleWebApp: {
     capable: true,
     title: "PhoneBot",
-    statusBarStyle: "black-translucent",
+    statusBarStyle: "default",
   },
   formatDetection: { telephone: false },
   icons: {
@@ -28,7 +32,7 @@ export const metadata: Metadata = {
 
 export const viewport: Viewport = {
   themeColor: designTokens.color.bg,
-  colorScheme: "dark",
+  colorScheme: "light",
   width: "device-width",
   initialScale: 1,
   viewportFit: "cover",
@@ -36,7 +40,7 @@ export const viewport: Viewport = {
 
 export default function RootLayout({ children }: LayoutProps<"/">) {
   return (
-    <html lang="en">
+    <html lang="en" className={hostGrotesk.variable}>
       <body>
         {children}
         <ServiceWorkerRegister />

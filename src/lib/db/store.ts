@@ -70,6 +70,14 @@ export interface Store {
   getModelHealth(): Promise<ModelHealth[]>;
   getMeta<T>(key: string): Promise<T | null>;
   setMeta<T>(key: string, value: T, ttlMs: number): Promise<void>;
+  /** Returns false when the email already has an account. */
+  createUser(email: string, passwordHash: string): Promise<boolean>;
+  getPasswordHash(email: string): Promise<string | null>;
+  /** Removes the account and signs it out everywhere. */
+  deleteUser(email: string): Promise<void>;
+  createAuthSession(tokenHash: string, email: string, expiresAt: Date): Promise<void>;
+  getAuthSessionEmail(tokenHash: string): Promise<string | null>;
+  deleteAuthSession(tokenHash: string): Promise<void>;
 }
 
 /** Model cooldown after consecutive failures so the chain skips sick models. */

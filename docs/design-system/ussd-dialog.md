@@ -39,6 +39,7 @@ The USSD dialog is the product. It reproduces the light SIM toolkit prompt that 
 ## 5. Interaction and accessibility
 
 - The dialog is `role="dialog"`, `aria-modal="true"`, labelled "PhoneBot USSD session".
+- Focus moves into the dialog when it opens, Tab and Shift+Tab stay trapped inside it, and focus returns to the call button when the dialog closes.
 - Tapping an option row or quiz choice fills the reply box with its key; it never auto-submits. Send stays disabled until the reply box has a value.
 - Enter submits, Escape cancels when Cancel is available and the call is not busy.
 - On fine pointers the reply box receives focus when a screen asks for input. On touch, the native keyboard opens only when the user taps the box.

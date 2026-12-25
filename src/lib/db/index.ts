@@ -3,6 +3,7 @@
  * shared in-memory store. Connection failures degrade gracefully instead of
  * taking the USSD line down.
  */
+import { setServers } from "node:dns";
 import { MongoClient } from "mongodb";
 import { getConfig } from "@/lib/config";
 import { getMemoryStore } from "./memory-store";
@@ -14,16 +15,30 @@ const globalStore = globalThis as {
   __pbMongoStore?: { key: string; store: MongoStore };
 };
 
+function openClient(uri: string): Promise<MongoClient> {
+  return new MongoClient(uri, {
+    serverSelectionTimeoutMS: 4000,
+    connectTimeoutMS: 4000,
+    maxPoolSize: 10,
+  }).connect();
+}
+
+// Some home networks refuse the SRV lookup `mongodb+srv` needs, so retry it on public DNS
+async function openClientWithDnsFallback(uri: string): Promise<MongoClient> {
+  try {
+    return await openClient(uri);
+  } catch (error) {
+    if ((error as { syscall?: string }).syscall !== "querySrv") throw error;
+    setServers(["8.8.8.8", "1.1.1.1"]);
+    return openClient(uri);
+  }
+}
+
 async function connectMongo(uri: string, dbName: string): Promise<MongoStore> {
   const cacheKey = `${uri}|${dbName}`;
   if (globalStore.__pbMongoStore?.key === cacheKey) return globalStore.__pbMongoStore.store;
   if (!globalStore.__pbMongoClient) {
-    const client = new MongoClient(uri, {
-      serverSelectionTimeoutMS: 4000,
-      connectTimeoutMS: 4000,
-      maxPoolSize: 10,
-    });
-    globalStore.__pbMongoClient = client.connect();
+    globalStore.__pbMongoClient = openClientWithDnsFallback(uri);
   }
   try {
     const client = await globalStore.__pbMongoClient;

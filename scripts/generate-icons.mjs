@@ -6,7 +6,7 @@ import sharp from "sharp";
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const outDir = path.join(root, "public", "icons");
-const PRIMARY = "#1a40ff";
+const PRIMARY = "#1f2de6";
 const WHITE = "#ffffff";
 const INK = "#f5f5f5";
 const BG = "#000000";

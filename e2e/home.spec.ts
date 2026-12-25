@@ -109,7 +109,30 @@ test.describe("USSD call flow", () => {
     await expect(overlay).toBeHidden();
   });
 
-  test("offers an offline demo that streams answers without the server", async ({ page, context }) => {
+  test("keeps keyboard focus inside the USSD dialog and restores it on cancel", async ({ page }) => {
+    await page.goto("/");
+    await dial(page);
+    const dialog = page.getByRole("dialog", { name: "PhoneBot USSD session" });
+    await expect(dialog).toBeVisible();
+
+    // Tab and Shift+Tab must cycle inside the modal instead of reaching the page behind it.
+    for (let index = 0; index < 10; index += 1) {
+      await page.keyboard.press(index % 2 === 0 ? "Tab" : "Shift+Tab");
+      const inside = await page.evaluate(() =>
+        Boolean(document.activeElement?.closest(".ussd-dialog")),
+      );
+      expect(inside).toBe(true);
+    }
+
+    await page.keyboard.press("Escape");
+    await expect(dialog).toBeHidden();
+    await expect(page.getByTestId("call-button")).toBeFocused();
+  });
+
+  test("offers an offline demo that streams answers and saves the call to Recents", async ({
+    page,
+    context,
+  }) => {
     await page.goto("/");
     await context.setOffline(true);
     await page.getByTestId("call-button").click();
@@ -123,6 +146,89 @@ test.describe("USSD call flow", () => {
     await sendText(page, "What is photosynthesis?");
     await expect(page.getByTestId("ussd-stream")).toBeVisible();
     await expect(page.getByTestId("ussd-text")).toContainText("Photosynthesis is how plants make food.");
+
+    // Closing an offline call mirrors it into local history so Recents still works without a server.
+    await chooseOption(page, "Exit");
+    await expect(page.getByTestId("ussd-text")).toContainText("Call ended");
+    await page.getByTestId("call-layer").getByRole("button", { name: "OK" }).click();
+    const item = page.locator("#recents .recents-item").first();
+    await expect(item).toContainText("What is photosynthesis?");
+    await item.click();
+    const overlay = page.getByTestId("history-overlay");
+    await expect(overlay).toBeVisible();
+    await expect(overlay).toContainText("Photosynthesis is how plants make food.");
+    await page.keyboard.press("Escape");
+    await expect(overlay).toBeHidden();
     await context.setOffline(false);
+  });
+});
+
+// Regressions for bugs found in the site audit
+test.describe("audit regressions", () => {
+  test("history opened during a call keeps keyboard focus", async ({ page }) => {
+    await page.goto("/");
+    // One finished call gives Recents something to open
+    await dial(page);
+    await page.keyboard.press("Escape");
+    const item = page.locator("#recents .recents-item").first();
+    await expect(item).toBeVisible();
+
+    await dial(page);
+    await item.click();
+    const overlay = page.getByTestId("history-overlay");
+    await expect(overlay).toContainText("Welcome to PhoneBot");
+
+    // Tab must move to the overlay's second button, not be dragged back by the call dialog under it
+    await expect(overlay.getByRole("button", { name: "Back to dialer" })).toBeFocused();
+    await page.keyboard.press("Tab");
+    await expect(overlay.locator(".btn-secondary")).toBeFocused();
+  });
+
+  test("a clear made while the server is unreachable is applied later", async ({ page }) => {
+    await page.goto("/");
+    await dial(page);
+    await page.keyboard.press("Escape");
+    const items = page.locator("#recents .recents-item");
+    await expect(items.first()).toBeVisible();
+
+    // Block only the delete, as a dropped connection would
+    await page.route("**/api/sessions", (route) =>
+      route.request().method() === "DELETE" ? route.abort() : route.continue(),
+    );
+    await page.getByRole("button", { name: "Clear history" }).click();
+    await expect(items).toHaveCount(0);
+    await page.unroute("**/api/sessions");
+
+    // The refresh after reload retries the delete, then lists what the server still has
+    const listed = page.waitForResponse(
+      (response) => response.url().endsWith("/api/sessions") && response.request().method() === "GET",
+    );
+    await page.reload();
+    await listed;
+    await expect(items).toHaveCount(0);
+  });
+
+  test("a shortcut pressed on a finished call starts a new one", async ({ page }) => {
+    await page.goto("/");
+    await dial(page);
+    await sendText(page, "0");
+    await expect(page.getByTestId("ussd-text")).toContainText("Call ended");
+
+    // Without a fresh dial the shortcut's keys land on the dead "Call ended" screen
+    await page.locator(".hero-shortcut", { hasText: "Ask anything" }).click();
+    await expect(page.getByTestId("ussd-text")).toContainText("Photosynthesis");
+  });
+
+  test("the offline demo starts after the server fails to dial", async ({ page }) => {
+    await page.goto("/");
+    // A server error that carries no screen of its own
+    await page.route("**/api/ussd", (route) =>
+      route.fulfill({ status: 500, json: { ok: false, error: "internal_error" } }),
+    );
+    await page.getByTestId("call-button").click();
+    // This screen ends with OK, so pick the option and confirm with that button
+    await page.locator(".ussd-option").filter({ hasText: "Run offline demo" }).click();
+    await page.getByTestId("call-layer").getByRole("button", { name: "OK" }).click();
+    await expect(page.getByTestId("ussd-text")).toContainText("Welcome to PhoneBot");
   });
 });

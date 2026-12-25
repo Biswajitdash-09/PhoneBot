@@ -31,7 +31,7 @@ The install sheet explains how to add PhoneBot to a home screen. It opens from t
 ## 5. Interaction and accessibility
 
 - The modal card is `role="dialog"`, `aria-modal="true"`, labelled by its title id.
-- Focus moves to the close button on open; Escape closes; body scroll is locked while open.
+- Focus moves to the close button on open, Tab stays trapped inside the sheet, Escape closes and focus returns to the trigger, and body scroll is locked while open.
 - Backdrop clicks close only when the click target is the backdrop itself.
 - Inline gallery previews omit `aria-modal` and do not move focus.
 - The platform detector runs in an effect and falls back to desktop steps.

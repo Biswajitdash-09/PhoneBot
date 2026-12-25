@@ -49,3 +49,33 @@ test("design QA gallery renders every section and the three live frames", async 
   await expect(page.getByText("Design definition of done")).toBeVisible();
   expect(errors).toEqual([]);
 });
+
+test("sign up, sign out and sign back in", async ({ page }) => {
+  // A fresh address each run, because the dev server keeps accounts between runs
+  const email = `user-${Date.now()}@example.test`;
+  const fill = async () => {
+    await page.getByLabel("Email").fill(email);
+    await page.getByLabel("Password").fill("test-password-1");
+  };
+  await page.goto("/account");
+  await page.getByRole("button", { name: "Create an account" }).click();
+  await fill();
+  await page.getByRole("button", { name: "Sign up" }).click();
+  await page.waitForURL("/");
+
+  await page.goto("/account");
+  await expect(page.getByText(`Signed in as ${email}`)).toBeVisible();
+  await page.getByRole("button", { name: "Sign out" }).click();
+  await page.waitForURL("/");
+
+  await page.goto("/account");
+  await fill();
+  await page.getByRole("button", { name: "Sign in", exact: true }).click();
+  await page.waitForURL("/");
+
+  // Deleting the account also stops the test from leaving users behind
+  await page.goto("/account");
+  await page.getByLabel("Password").fill("test-password-1");
+  await page.getByRole("button", { name: "Delete account" }).click();
+  await page.waitForURL("/");
+});

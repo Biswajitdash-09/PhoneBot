@@ -1,21 +1,16 @@
 "use client";
 
 import { formatRelativeTime, sessionStateLabel } from "@/lib/client/format";
+import Link from "next/link";
+import * as Accordion from "@radix-ui/react-accordion";
 import { useApp } from "./app-context";
 import { MenuMap } from "./MenuMap";
 import { Transcript } from "./Transcript";
 import {
   ArrowRightIcon,
-  BookIcon,
-  BriefcaseIcon,
-  CheckIcon,
   ChevronRightIcon,
   InstallIcon,
-  MessageIcon,
   PhoneIcon,
-  SmileIcon,
-  SparklesIcon,
-  WifiOffIcon,
 } from "./icons";
 
 const SHORTCUTS: Array<{ key: string; label: string; hint: string; steps: string[] }> = [
@@ -25,36 +20,25 @@ const SHORTCUTS: Array<{ key: string; label: string; hint: string; steps: string
   { key: "4", label: "Entertainment", hint: "tell me a joke", steps: ["4", "1"] },
 ];
 
-const FEATURES = [
+// Each sample is a real screen the phone shows, so the page demonstrates instead of describing
+const SAMPLES = [
   {
-    icon: <SparklesIcon size="md" />,
-    title: "Ask anything",
-    text: "Type a question and get a short answer from free OpenRouter models, streamed word by word into the dialog.",
+    title: "Long answers split into pages",
+    text: "A page holds 182 characters. Press 1 for the next one; it comes from the same answer.",
+    screen: "Photosynthesis is how plants make food. Using sunlight, they turn water and carbon dioxide into sugar.",
+    options: ["1. More", "9. Main menu", "0. Exit"],
   },
   {
-    icon: <BookIcon size="md" />,
-    title: "Learn with quizzes",
-    text: "Choose a topic to learn or take a short A/B/C quiz, then ask a follow-up or get quizzed on the same topic.",
+    title: "Three-choice quizzes",
+    text: "Pick a topic, answer A, B or C and see at once whether you were right.",
+    screen: "Which gas do plants take in from the air?",
+    options: ["A. Oxygen", "B. Carbon dioxide", "C. Helium"],
   },
   {
-    icon: <BriefcaseIcon size="md" />,
-    title: "Business assistant",
-    text: "Practical help with business ideas, marketing and profit math, one readable screen at a time.",
-  },
-  {
-    icon: <SmileIcon size="md" />,
-    title: "Entertainment",
-    text: "Jokes, riddles, fun facts, trivia and short stories when you want a quick break.",
-  },
-  {
-    icon: <MessageIcon size="md" />,
-    title: "182-character pages",
-    text: "Answers are cleaned of markdown and split on word boundaries. Press 1. More for the next page without another model call.",
-  },
-  {
-    icon: <WifiOffIcon size="md" />,
-    title: "Never leaves you hanging",
-    text: "Slow or busy models are skipped automatically. A built-in quiz bank and an offline demo keep the call alive when networks fail.",
+    title: "An offline demo",
+    text: "Without a connection the same menu runs with built-in sample answers.",
+    screen: "No network\nCheck your connection and try again.",
+    options: ["1. Run offline demo"],
   },
 ];
 
@@ -84,7 +68,7 @@ const FAQS = [
   },
   {
     q: "Do I need an account or an app?",
-    a: "No. Open the page, optionally install it to your home screen, and dial. Calls are linked to an anonymous device cookie that stores only a hashed ID with your recent sessions, and history is removed after 30 days.",
+    a: "No. Open the page, optionally install it to your home screen, and dial. Calls are linked to an anonymous device cookie that stores only a hashed ID with your recent sessions, and history is removed after {days} days.",
   },
   {
     q: "How does demo mode work?",
@@ -104,7 +88,7 @@ const FAQS = [
   },
 ];
 
-/** Hero: value proposition, primary actions and one-tap shortcut prompts. */
+/** Hero: what PhoneBot is, one main action and four questions to try on the phone. */
 export function Hero() {
   const { ussd, runQuickPrompt, openInstall, config, online, installed } = useApp();
 
@@ -114,23 +98,15 @@ export function Hero() {
 
   return (
     <section className="hero" aria-labelledby="hero-title">
-      <div className="hero-badge-row">
-        <span className="badge">
-          <span className="badge-dot" aria-hidden="true" />
-          AI over USSD
-        </span>
-        <span className="badge">Works on any phone</span>
-        {config.demoMode ? <span className="badge badge-accent">Demo mode</span> : null}
-        {!online ? <span className="badge">Offline</span> : null}
-      </div>
+      {!online ? <p className="badge">You are offline</p> : null}
 
       <h1 className="hero-title" id="hero-title">
-        Free AI on any phone. <span className="hero-accent">No app, no data plan.</span>
+        Free AI chat inside a USSD menu
       </h1>
 
       <p className="hero-lead">
-        PhoneBot turns the classic USSD code into a pocket AI companion. Dial the code, pick a
-        number, type a question and watch the answer stream into the dialog — then press 1 for more.
+        Dial <span className="hero-code tabular">{config.ussdCode}</span> on the phone, pick a
+        number and read a short answer. It runs in your browser with no account.
       </p>
 
       <div className="hero-actions">
@@ -150,41 +126,10 @@ export function Hero() {
           <InstallIcon size="sm" />
           {installed ? "Installed" : "Install app"}
         </button>
-        <a className="btn btn-ghost" href="#how">
-          How it works
-          <ArrowRightIcon size="sm" />
-        </a>
       </div>
 
-      <ul className="hero-meta">
-        <li className="hero-meta-item">
-          <span className="hero-meta-icon" aria-hidden="true">
-            <CheckIcon size="xs" />
-          </span>
-          60-second sessions
-        </li>
-        <li className="hero-meta-item">
-          <span className="hero-meta-icon" aria-hidden="true">
-            <CheckIcon size="xs" />
-          </span>
-          Free AI models
-        </li>
-        <li className="hero-meta-item">
-          <span className="hero-meta-icon" aria-hidden="true">
-            <CheckIcon size="xs" />
-          </span>
-          182-character screens
-        </li>
-        <li className="hero-meta-item">
-          <span className="hero-meta-icon" aria-hidden="true">
-            <CheckIcon size="xs" />
-          </span>
-          No account needed
-        </li>
-      </ul>
-
-      <div>
-        <p className="hero-shortcuts-title">Try a shortcut on the phone</p>
+      <div className="hero-try">
+        <p className="hero-try-title">Or send one of these</p>
         <ul className="hero-shortcuts">
           {SHORTCUTS.map((shortcut) => (
             <li key={shortcut.key}>
@@ -195,13 +140,9 @@ export function Hero() {
                   void runQuickPrompt(shortcut.steps);
                 }}
               >
-                <span className="hero-shortcut-key" aria-hidden="true">
-                  {shortcut.key}
-                </span>
-                <span className="hero-shortcut-text">
-                  <span className="hero-shortcut-label">{shortcut.label}</span>
-                  <span className="hero-shortcut-hint">“{shortcut.hint}”</span>
-                </span>
+                <span className="hero-shortcut-label">{shortcut.label}</span>
+                <span className="hero-shortcut-hint">{shortcut.hint}</span>
+                <ArrowRightIcon size="sm" className="hero-shortcut-arrow" />
               </button>
             </li>
           ))}
@@ -217,12 +158,11 @@ export function LiveSection() {
   return (
     <section id="try" className="section live-section" aria-labelledby="live-title">
       <div className="section-head">
-        <p className="eyebrow">Live call</p>
         <h2 className="section-title" id="live-title">
-          Watch the session unfold
+          Your call transcript
         </h2>
         <p className="section-lead">
-          Every screen, streamed word and menu step from the phone appears here in real time.
+          Each screen and reply from the phone is listed here as it arrives.
         </p>
       </div>
       <div className="live-grid">
@@ -241,31 +181,34 @@ export function LiveSection() {
   );
 }
 
-/** Feature grid: what the USSD experience includes. */
+/** Three real phone screens that show what a call can do. */
 export function FeaturesSection() {
   return (
     <section id="features" className="section" aria-labelledby="features-title">
       <div className="section-head">
-        <p className="eyebrow">Features</p>
         <h2 className="section-title" id="features-title">
-          Built like a phone network, not a chat box
+          PhoneBot call screens
         </h2>
-        <p className="section-lead">
-          Short screens, strict limits and fast fallbacks — every detail is tuned for a USSD-style
-          call that feels real.
-        </p>
       </div>
-      <div className="feature-grid">
-        {FEATURES.map((feature) => (
-          <article key={feature.title} className="card feature">
-            <span className="feature-icon" aria-hidden="true">
-              {feature.icon}
-            </span>
-            <h3 className="feature-title">{feature.title}</h3>
-            <p className="feature-text">{feature.text}</p>
-          </article>
+      <ul className="samples">
+        {SAMPLES.map((sample) => (
+          <li key={sample.title} className="sample">
+            {/* A still copy of a phone screen; it is not a second dialog */}
+            <div className="sample-stage" aria-hidden="true">
+              <div className="sample-screen">
+                <p className="sample-text">{sample.screen}</p>
+                {sample.options.map((option) => (
+                  <span key={option} className="sample-option">
+                    {option}
+                  </span>
+                ))}
+              </div>
+            </div>
+            <h3 className="sample-title">{sample.title}</h3>
+            <p className="sample-note">{sample.text}</p>
+          </li>
         ))}
-      </div>
+      </ul>
     </section>
   );
 }
@@ -275,12 +218,11 @@ export function HowItWorksSection() {
   return (
     <section id="how" className="section" aria-labelledby="how-title">
       <div className="section-head">
-        <p className="eyebrow">How it works</p>
         <h2 className="section-title" id="how-title">
-          One call, four simple moves
+          How a call works
         </h2>
         <p className="section-lead">
-          The same way you use a USSD service on any feature phone, with a little AI behind it.
+          It behaves like the USSD services on a feature phone, with an AI model answering.
         </p>
       </div>
       <ol className="steps">
@@ -302,18 +244,18 @@ export function HowItWorksSection() {
 
 /** Saved calls for this device, newest first. */
 export function RecentsSection() {
-  const { ussd, openRecent } = useApp();
+  const { ussd, openRecent, config } = useApp();
   const { recents } = ussd;
   return (
     <section id="recents" className="section" aria-labelledby="recents-title">
       <div className="recents-head">
         <div className="section-head">
-          <p className="eyebrow">Recents</p>
           <h2 className="section-title" id="recents-title">
             Your last calls
           </h2>
           <p className="section-lead">
-            Saved for this device for 30 days. Open any call to replay its transcript on the phone.
+            {/* Retention follows HISTORY_TTL_DAYS rather than a fixed number */}
+            Saved for this device for {config.historyTtlDays} days. Open any call to replay its transcript on the phone.
           </p>
         </div>
         <button
@@ -367,57 +309,61 @@ export function RecentsSection() {
 
 /** Frequently asked questions as native disclosure widgets. */
 export function FaqSection() {
+  const { config } = useApp();
   return (
     <section id="faq" className="section" aria-labelledby="faq-title">
       <div className="section-head">
-        <p className="eyebrow">FAQ</p>
         <h2 className="section-title" id="faq-title">
-          Questions, answered
+          Questions about PhoneBot
         </h2>
       </div>
-      <div className="faq-list">
+      {/* Radix handles the keyboard behaviour and open state of each question */}
+      <Accordion.Root type="single" collapsible className="faq-list">
         {FAQS.map((item) => (
-          <details key={item.q} className="faq-item">
-            <summary className="faq-q">
-              <span>{item.q}</span>
-              <ChevronRightIcon size="sm" className="faq-chevron" />
-            </summary>
-            <p className="faq-a">{item.a}</p>
-          </details>
+          <Accordion.Item key={item.q} value={item.q} className="faq-item">
+            <Accordion.Header className="faq-head">
+              <Accordion.Trigger className="faq-q">
+                {item.q}
+                <ChevronRightIcon size="sm" className="faq-chevron" />
+              </Accordion.Trigger>
+            </Accordion.Header>
+            <Accordion.Content className="faq-a">
+              {/* Fill in the configured retention period where an answer mentions it */}
+              <p>{item.a.replace("{days}", String(config.historyTtlDays))}</p>
+            </Accordion.Content>
+          </Accordion.Item>
         ))}
-      </div>
+      </Accordion.Root>
     </section>
   );
 }
 
-/** Page footer with quick links and the data-retention note. */
+/** Closing action and a short footer with the retention note. */
 export function Footer() {
+  const { ussd, config } = useApp();
   return (
     <footer className="footer">
-      <p className="footer-text">
-        PhoneBot is free AI over USSD: dial, choose, ask and get answers in short, readable
-        screens. Works on any phone without an app or data plan.
-      </p>
-      <div className="footer-links">
-        <a className="footer-link" href="#phone">
-          Try it
-        </a>
-        <a className="footer-link" href="#features">
-          Features
-        </a>
-        <a className="footer-link" href="#recents">
-          Recents
-        </a>
-        <a className="footer-link" href="/design">
-          Design QA
-        </a>
-        <a className="footer-link" href="/api/health">
-          Health
-        </a>
+      <div className="close">
+        <h2 className="section-title">Dial {config.ussdCode} and ask something</h2>
+        <button
+          type="button"
+          className="btn btn-primary"
+          onClick={() => {
+            document.getElementById("phone")?.scrollIntoView({ behavior: "smooth", block: "start" });
+            void ussd.dial();
+          }}
+        >
+          <PhoneIcon size="sm" />
+          Start a call
+        </button>
       </div>
+      {/* The top bar is hidden on small screens, so the account link also lives here */}
+      <Link className="footer-text" href="/account">
+        Sign in or create an account
+      </Link>
       <p className="footer-text">
-        Built with Next.js, MongoDB and free OpenRouter models. Demo mode uses built-in sample
-        answers; call history is removed after 30 days.
+        PhoneBot answers with free OpenRouter models. Call history is removed after{" "}
+        {config.historyTtlDays} days.
       </p>
     </footer>
   );

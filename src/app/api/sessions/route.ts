@@ -4,7 +4,7 @@
  */
 import { getConfig } from "@/lib/config";
 import { getStore } from "@/lib/db";
-import { resolveRequestContext, withDeviceCookie } from "@/lib/request-context";
+import { resolveIdentity, withDeviceCookie } from "@/lib/request-context";
 import { clearDeviceSessions, listDeviceSessions } from "@/lib/ussd/engine";
 
 const NO_STORE = { "Cache-Control": "no-store" };
@@ -12,7 +12,7 @@ const NO_STORE = { "Cache-Control": "no-store" };
 export async function GET(request: Request): Promise<Response> {
   const config = getConfig();
   const store = await getStore();
-  const reqCtx = resolveRequestContext(request, false);
+  const reqCtx = await resolveIdentity(request, store, false);
   try {
     const sessions = await listDeviceSessions(store, config, reqCtx);
     return withDeviceCookie(
@@ -27,7 +27,7 @@ export async function GET(request: Request): Promise<Response> {
 
 export async function DELETE(request: Request): Promise<Response> {
   const store = await getStore();
-  const reqCtx = resolveRequestContext(request, false);
+  const reqCtx = await resolveIdentity(request, store, false);
   try {
     const deleted = await clearDeviceSessions(store, reqCtx);
     return Response.json({ ok: true, deleted }, { headers: NO_STORE });

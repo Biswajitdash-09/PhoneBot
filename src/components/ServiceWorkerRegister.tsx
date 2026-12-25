@@ -18,7 +18,8 @@ export function ServiceWorkerRegister() {
         const registration = await navigator.serviceWorker.register("/sw.js", { scope: "/" });
         if (cancelled) return;
         // Tell the update toast hook that a waiting worker exists.
-        if (registration.waiting) {
+        // Without a controller this is the first install, not an update to announce
+        if (registration.waiting && navigator.serviceWorker.controller) {
           window.dispatchEvent(new CustomEvent("pb:sw-update"));
         }
         registration.addEventListener("updatefound", () => {

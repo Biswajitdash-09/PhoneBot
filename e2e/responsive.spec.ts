@@ -61,27 +61,36 @@ for (const viewport of VIEWPORTS) {
 
     // Desktop swaps the side stage for the sidebar; tablet keeps the side stage.
     if (viewport.name === "desktop") {
-      await expect(page.locator(".sidebar")).toBeVisible();
+      // Desktop shows the sticky phone beside the page, with no second navigation
+      await expect(page.locator(".topbar-nav")).toBeVisible();
       await expect(page.locator(".stage-side")).toBeHidden();
     }
     if (viewport.name === "tablet") {
-      await expect(page.locator(".sidebar")).toBeHidden();
       await expect(page.locator(".stage-side")).toBeVisible();
     }
     if (viewport.name === "mobile") {
-      await expect(page.locator(".sidebar")).toBeHidden();
       await expect(page.locator(".stage-side")).toBeHidden();
     }
     expect(errors).toEqual([]);
   });
 }
 
-test("install sheet opens from the top bar and closes with Escape", async ({ page }) => {
+test("install sheet traps focus and returns it to the trigger on Escape", async ({ page }) => {
   await page.goto("/");
-  await page.locator(".topbar").getByRole("button", { name: /Install/ }).click();
+  const trigger = page.locator(".topbar").getByRole("button", { name: /Install/ });
+  await trigger.click();
   const sheet = page.getByTestId("install-sheet");
   await expect(sheet).toBeVisible();
   await expect(sheet.getByRole("heading", { name: "Install PhoneBot" })).toBeVisible();
+
+  // Tabbing stays inside the sheet while it is open.
+  for (let index = 0; index < 6; index += 1) {
+    await page.keyboard.press(index % 2 === 0 ? "Tab" : "Shift+Tab");
+    const inside = await page.evaluate(() => Boolean(document.activeElement?.closest(".sheet")));
+    expect(inside).toBe(true);
+  }
+
   await page.keyboard.press("Escape");
   await expect(sheet).toBeHidden();
+  await expect(trigger).toBeFocused();
 });

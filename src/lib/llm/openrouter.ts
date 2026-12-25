@@ -198,6 +198,8 @@ export async function streamChat(opts: StreamChatOptions): Promise<StreamChatRes
           stream: true,
           temperature: 0.6,
           max_tokens: 180,
+          // Reasoning would use up the small reply budget and leave the answer empty
+          reasoning: { enabled: false },
         }),
         signal: controller.signal,
       });
@@ -314,6 +316,8 @@ export async function generateJson<T>(opts: GenerateJsonOptions<T>): Promise<{ v
           stream: false,
           temperature: 0.5,
           max_tokens: 240,
+          // Reasoning would use up the small reply budget and leave the answer empty
+          reasoning: { enabled: false },
         }),
         signal: controller.signal,
       });

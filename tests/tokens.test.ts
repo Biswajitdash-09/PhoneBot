@@ -48,6 +48,7 @@ const colorMap: Record<string, string> = {
   border: designTokens.color.border,
   bg: designTokens.color.bg,
   focusRing: designTokens.color.focusRing,
+  ...designTokens.device,
 };
 
 function filesUnder(dir: string): string[] {
@@ -74,14 +75,14 @@ describe("design tokens", () => {
 
   it("locks the palette to the approved values only", () => {
     expect(designTokens.color).toEqual({
-      primary: "#1a40ff",
-      accent: "#9a5cf0",
-      inkInverse: "#f5f5f5",
+      primary: "#1f2de6",
+      accent: "#1f2de6",
+      inkInverse: "#0b0c0e",
       white: "#ffffff",
-      muted: "#ababab",
-      border: "#303030",
-      bg: "#000000",
-      focusRing: "#f5f5f5",
+      muted: "#424859",
+      border: "#d3d7e0",
+      bg: "#eef0f3",
+      focusRing: "#1f2de6",
     });
   });
 
@@ -92,21 +93,18 @@ describe("design tokens", () => {
       if ("min" in pair && pair.min !== undefined) {
         expect(measured, `${pair.name} min`).toBeGreaterThanOrEqual(pair.min);
       }
-      if ("max" in pair && pair.max !== undefined) {
-        expect(measured, `${pair.name} max`).toBeLessThan(pair.max);
-      }
     }
   });
 
-  it("never-list stays forbidden: muted/accent on light, primary on dark, white on accent", () => {
-    expect(ratio(designTokens.color.muted, designTokens.color.inkInverse)).toBeLessThan(3);
-    expect(ratio(designTokens.color.accent, designTokens.color.inkInverse)).toBeLessThan(4.5);
-    expect(ratio(designTokens.color.primary, designTokens.color.bg)).toBeLessThan(4.5);
-    expect(ratio(designTokens.color.white, designTokens.color.accent)).toBeLessThan(4.5);
-    expect(ratio(designTokens.color.primary, designTokens.color.border)).toBeLessThan(4.5);
-    const names = contrastPairs.map((pair) => pair.name).join(" | ");
-    expect(names).toContain("Never: white on accent");
-    expect(names).toContain("Never: muted on dialog");
+  it("the phone's dark overrides match the typed mirror", () => {
+    // The scoped block is the part of tokens.css after the device selector
+    const device = tokensCss.slice(tokensCss.indexOf(".phone-frame,"));
+    const value = (name: string) => new RegExp(`${name}:\\s*([^;]+);`).exec(device)?.[1];
+    expect(value("--color-bg")).toBe(designTokens.device.deviceBg);
+    expect(value("--color-ink-inverse")).toBe(designTokens.device.deviceInk);
+    expect(value("--color-muted")).toBe(designTokens.device.deviceMuted);
+    expect(value("--color-accent")).toBe(designTokens.device.deviceAccent);
+    expect(value("--color-border")).toBe(designTokens.device.deviceBorder);
   });
 
   it("no raw hex, px or ms values outside tokens.css and the typed mirror", () => {

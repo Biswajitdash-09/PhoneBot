@@ -28,10 +28,12 @@ export function Transcript({
   const Heading = headingLevel;
 
   // Follow the newest line as screens and streamed answers arrive.
+  // Watch the last id, not the count, which stops changing once the transcript hits its cap
+  const lastId = items[items.length - 1]?.id;
   useEffect(() => {
     const list = listRef.current;
     if (list) list.scrollTop = list.scrollHeight;
-  }, [items.length]);
+  }, [lastId]);
 
   return (
     <section

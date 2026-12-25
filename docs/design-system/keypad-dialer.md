@@ -16,7 +16,7 @@ The dialer is the phone's idle screen. It shows the USSD code, a 3-by-4 DTMF key
 ## 3. Variants and states
 
 - **Idle**: call button is blue with a white phone icon; the code defaults to the configured USSD code.
-- **Dialing**: call button shows a busy state and the dialog's loading overlay opens; duplicate taps are ignored.
+- **Dialing**: call button shows a busy state (`aria-busy`), stays focusable, and the dialog's loading overlay opens; duplicate taps are ignored.
 - **On call**: the call layer covers the dialer with a dimmed, blurred backdrop; the dialer stays mounted underneath.
 - **Recents empty**: helper text explains that calls will appear after dialing.
 - **Recents populated**: up to the most recent sessions, each a tappable row.
@@ -38,7 +38,7 @@ The dialer is the phone's idle screen. It shows the USSD code, a 3-by-4 DTMF key
 - Keys play a short DTMF tone and a haptic tick unless muted; both are best-effort and fail silently when unsupported.
 - The code display is an editable text input filtered to digits, `*`, `#` and `+`, capped at 24 characters.
 - The backspace control has `aria-label="Backspace"` and removes the last character.
-- The call button is labelled "Call" and disabled while dialing.
+- The call button is labelled "Call", is disabled only when the code is empty, and exposes `aria-busy` while dialing so focus can return to it when the dialog closes.
 - The mute toggle exposes `aria-pressed` and switches its label between "Mute key tones" and "Unmute key tones".
 - Recents rows are buttons with the call title and preview; they scroll the phone into view before opening the history overlay.
 

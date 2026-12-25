@@ -16,8 +16,9 @@ The Recents thread lists the anonymous device's recent calls on the dialer and i
 - **Empty**: "Your calls will show up here after you dial." in a muted card on the page; the dialer shows a single muted line.
 - **Populated**: rows with title, preview and meta.
 - **Hover / focus**: row surface lifts to `surface-2` with a visible focus ring.
-- **Clearing**: Clear is disabled when the list is empty and removes the device's sessions after the API confirms.
+- **Clearing**: Clear is disabled when the list is empty and empties the list at once; if the server cannot be reached, the delete is retried on the next refresh.
 - **Detail open**: the history overlay slides over the phone with the full transcript.
+- **Local mirror**: closing a call also saves it in `localStorage` (`pb_history_v1`, `HISTORY_TTL_DAYS` TTL, 20 calls max), so Recents and transcript replay keep working offline, for offline demos and on serverless demo deployments without MongoDB. Server sessions win on id collisions.
 
 ## 4. Tokens and sizing
 
@@ -30,9 +31,9 @@ The Recents thread lists the anonymous device's recent calls on the dialer and i
 
 - Each row is a button with an accessible name combining title and preview.
 - Clicking a row in the page section scrolls the phone into view, then opens the history overlay.
-- The history overlay is `role="dialog"`, `aria-modal="true"`, labelled "Call details"; Escape and the Close button dismiss it.
+- The history overlay is `role="dialog"`, `aria-modal="true"`, labelled "Call details"; focus moves to the back button, Tab stays trapped inside, and Escape or the Close button dismiss it and restore focus.
 - The transcript list uses `role="log"` and `aria-label="Saved call transcript"`.
-- Clear is a button with a text label, disabled while empty; deletion requires a server round-trip before the list empties.
+- Clear is a button with a text label, disabled while empty; it clears the local mirror immediately and deletes server sessions best-effort.
 
 ## 6. Content and copy
 

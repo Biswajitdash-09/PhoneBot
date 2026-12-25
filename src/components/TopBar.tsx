@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { useApp } from "./app-context";
 import { InstallIcon, PhoneIcon } from "./icons";
 
@@ -39,6 +40,9 @@ export function TopBar() {
               Demo mode
             </span>
           ) : null}
+          <Link className="btn btn-ghost btn-sm" href="/account">
+            Account
+          </Link>
           <button type="button" className="btn btn-secondary btn-sm" onClick={openInstall}>
             <InstallIcon size="sm" />
             {installed ? "Installed" : "Install"}
